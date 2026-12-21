@@ -20,7 +20,7 @@ repos:
       - id: requirements-txt-fixer
       - id: trailing-whitespace
   - repo: https://github.com/psf/black-pre-commit-mirror
-    rev: 26.10.1
+    rev: 26.12.0
     hooks:
       - id: black
   - repo: https://github.com/PyCQA/flake8
@@ -62,11 +62,11 @@ repos:
           - "--max-line-length=88"
           - "--ignore=T001,T201,W503"
   - repo: https://github.com/pycqa/isort
-    rev: 10.0.0b3
+    rev: 10.0.0b4
     hooks:
       - id: isort
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev:  v2.4.1
+    rev:  v2.5.0
     hooks:
       - id: mypy
   - repo: https://github.com/Lucas-C/pre-commit-hooks-markup
