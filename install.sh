@@ -5,6 +5,13 @@ set -e
 cd "$(dirname "$0")"
 uv sync
 
-echo '#!/usr/bin/env bash' >~/recognize-login.sh
-echo "\"$PWD/.venv/bin/login-picture\" recognize" >>~/recognize-login.sh
-chmod +x ~/recognize-login.sh
+script=~/recognize-login.sh
+# macOS opens a .command file as a login item, but not a .sh file
+if [[ "$(uname)" == Darwin ]]; then
+    script=~/recognize-login.command
+fi
+
+echo '#!/usr/bin/env bash' >"$script"
+# %q keeps a folder name from being read as shell syntax at login
+printf '%q recognize\n' "$PWD/.venv/bin/login-picture" >>"$script"
+chmod +x "$script"
