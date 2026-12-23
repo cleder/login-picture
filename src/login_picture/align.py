@@ -8,7 +8,7 @@ import dlib
 import face_recognition_models
 from numpy import ndarray
 
-from login_picture.check import DETECTION_METHOD
+from login_picture.check import DETECTION_METHOD, locate_faces
 from login_picture.gallery import Gallery, default_path
 
 __all__ = ["PADDING", "SIZE", "align", "align_captures", "default_output"]
@@ -77,6 +77,13 @@ def _face_cutter() -> Callable[[pathlib.Path], list[ndarray]]:
         face_recognition_models.pose_predictor_model_location()
     )
 
+    def find(picture: ndarray) -> list:
+        """Use the fast detector, and the one of the checks if it finds nothing."""
+        return list(detector(picture, 1)) or [
+            dlib.rectangle(left, top, right, bottom)  # type: ignore
+            for top, right, bottom, left in locate_faces(picture)
+        ]
+
     def cut(path: pathlib.Path) -> list[ndarray]:
         picture = dlib.load_rgb_image(str(path))  # type: ignore
         return [
@@ -86,7 +93,7 @@ def _face_cutter() -> Callable[[pathlib.Path], list[ndarray]]:
                 ),
                 cv2.COLOR_RGB2BGR,
             )
-            for face in detector(picture, 1)
+            for face in find(picture)
         ]
 
     return cut

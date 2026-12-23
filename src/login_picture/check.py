@@ -13,6 +13,7 @@ __all__ = [
     "check_enrolment",
     "check_owner",
     "encode_faces",
+    "locate_faces",
 ]
 
 DETECTION_METHOD = "cnn"
@@ -28,10 +29,15 @@ class CheckResult(NamedTuple):
     encoding: ndarray | None = None
 
 
+def locate_faces(rgb: ndarray) -> list[tuple[int, int, int, int]]:
+    """Return each face in an RGB picture as ``(top, right, bottom, left)``."""
+    return face_recognition.face_locations(rgb, model=DETECTION_METHOD)
+
+
 def encode_faces(frame: ndarray) -> list[ndarray]:
     """Return one encoding for each face in the frame."""
     rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-    boxes = face_recognition.face_locations(rgb, model=DETECTION_METHOD)
+    boxes = locate_faces(rgb)
     return face_recognition.face_encodings(rgb, boxes, model="large")
 
 
