@@ -8,6 +8,7 @@ import dlib
 import face_recognition_models
 from numpy import ndarray
 
+from login_picture.background import Background, background_changer
 from login_picture.check import DETECTION_METHOD, locate_faces
 from login_picture.gallery import Gallery, default_path
 
@@ -18,15 +19,29 @@ SIZE = 1024
 PADDING = 0.5
 
 
-def default_output() -> pathlib.Path:
-    """Next to the gallery, so that aligned pictures are not taken for captures."""
-    return default_path().with_name("login-capture-aligned")
+def default_output(background: Background = Background.KEEP) -> pathlib.Path:
+    """
+    Next to the gallery, so that aligned pictures are not taken for captures.
+
+    Each treatment of the background has its own directory, because pictures
+    that already exist are not written again.
+    """
+    suffix = "" if background is Background.KEEP else f"-{background}"
+    return default_path().with_name(f"login-capture-aligned{suffix}")
 
 
-def align(output: pathlib.Path | None = None) -> None:
+def align(
+    output: pathlib.Path | None = None,
+    background: Background = Background.KEEP,
+) -> None:
     """Write an aligned copy of every capture that does not have one yet."""
     gallery = Gallery(default_path(), DETECTION_METHOD)
-    align_captures(gallery.captures(), output or default_output(), _face_cutter())
+    cut, change = _face_cutter(), background_changer(background)
+    align_captures(
+        gallery.captures(),
+        output or default_output(background),
+        lambda capture: [change(face) for face in cut(capture)],
+    )
 
 
 def align_captures(
