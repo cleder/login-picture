@@ -9,15 +9,19 @@ from multiprocessing import cpu_count
 from multiprocessing.pool import Pool
 
 import cv2
-import face_recognition
 from numpy import ndarray
 
+from login_picture.check import (
+    DETECTION_METHOD,
+    CheckResult,
+    check_enrolment,
+    check_owner,
+)
 from login_picture.gallery import Gallery, default_path
 from login_picture.session import RecognitionSession
 
 __all__ = [
     "CAMERA_TIMEOUT",
-    "DETECTION_METHOD",
     "ENROLMENT_THRESHOLD",
     "QUIT_KEYS",
     "WARM_UP_FRAMES",
@@ -25,17 +29,13 @@ __all__ = [
     "choose_check",
     "create_window",
     "detect_face",
-    "encode_faces",
-    "enrol_face",
     "get_camera_capture",
     "get_face_detector",
     "get_max_workers",
     "recognize",
-    "recognize_face",
     "watch_camera",
 ]
 
-DETECTION_METHOD = "cnn"
 WARM_UP_FRAMES = 10
 CAMERA_TIMEOUT = 3.0
 # below this many encodings, faces are enrolled instead of recognized
@@ -89,7 +89,6 @@ def detect_face(
 ) -> tuple[bool, ndarray]:
     """Detect faces in an image and draw a bounding box around them."""
     gray = cv2.cvtColor(flipped, cv2.COLOR_BGR2GRAY)
-    detected = False
     faces = detector(gray)
     rectangle_color = (0, 0, 255) if skip else (0, 255, 0)
     for x, y, w, h in faces:
@@ -117,56 +116,14 @@ def detect_face(
             color=(0, 0, 0),
             thickness=2,
         )
-        detected = len(faces) == 1
 
-    return detected, flipped
-
-
-def encode_faces(frame: ndarray) -> list[ndarray]:
-    """Return one encoding for each face in the frame."""
-    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-    boxes = face_recognition.face_locations(rgb, model=DETECTION_METHOD)
-    return face_recognition.face_encodings(rgb, boxes, model="large")
-
-
-def recognize_face(
-    data: tuple[ndarray, ...],
-    frame: ndarray,
-) -> tuple[int, list[ndarray]]:
-    """
-    Recognize a face in an image.
-
-    Return the number of matches and the encodings.
-    """
-    encodings = encode_faces(frame)
-    # loop over the facial embeddings
-    matches = []
-    for encoding in encodings:
-        # attempt to match each face in the input image to our known encodings
-        # tolerance: How much distance between faces to consider it a match.
-        # Lower is more strict. 0.6 is typical best performance.
-        matches = face_recognition.compare_faces(
-            known_face_encodings=data,
-            face_encoding_to_check=encoding,
-            tolerance=0.4,
-        )
-    return len([m for m in matches if m]), encodings
-
-
-def enrol_face(frame: ndarray) -> tuple[int, list[ndarray]]:
-    """
-    Accept any face, as long as it is the only one in the frame.
-
-    Return 1 for an accepted frame, 0 otherwise, and the encodings.
-    """
-    _, encodings = recognize_face((), frame)
-    return int(len(encodings) == 1), encodings
+    return len(faces) > 0, flipped
 
 
 def choose_check(
     known: tuple[ndarray, ...],
     capture_count: int,
-) -> Callable[[ndarray], tuple[int, list[ndarray]]] | None:
+) -> Callable[[ndarray], CheckResult] | None:
     """
     Choose between recognition and enrolment.
 
@@ -174,9 +131,9 @@ def choose_check(
     there are plenty of captures but too few encodings to do either safely.
     """
     if len(known) >= ENROLMENT_THRESHOLD:
-        return partial(recognize_face, known)
+        return partial(check_owner, known)
     if capture_count < ENROLMENT_THRESHOLD:
-        return enrol_face
+        return check_enrolment
     return None
 
 

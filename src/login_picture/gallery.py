@@ -58,16 +58,16 @@ class Gallery:
         loaded = (self._load(self._encoding_of(c)) for c in self._captures())
         return tuple(encoding for encoding in loaded if encoding is not None)
 
-    def add(self, frame: ndarray, encodings: list[ndarray]) -> None:
-        """Store a capture, with its encoding if exactly one face was found."""
+    def add(self, frame: ndarray, encoding: ndarray | None) -> None:
+        """Store a capture, with the encoding of the matched face if there is one."""
         self._path.mkdir(parents=True, exist_ok=True)
         now = datetime.datetime.now().strftime("%Y-%m-%d-%H-%M-%S-%f")
         capture = self._path / f"{getpass.getuser()}-{now}.jpg"
         if not cv2.imwrite(str(capture), frame, [cv2.IMWRITE_JPEG_QUALITY, 100]):
             logger.error("Could not save %s", capture)
             return
-        if len(encodings) == 1:
-            self._store(capture, encodings[0])
+        if encoding is not None:
+            self._store(capture, encoding)
 
     def encode_missing(
         self, encode_faces: Callable[[ndarray], list[ndarray]]

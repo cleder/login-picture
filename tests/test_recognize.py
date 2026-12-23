@@ -9,11 +9,11 @@ from login_picture.session import RecognitionSession
 __all__ = [
     "FakeCamera",
     "keys",
-    "test_enrolment_accepts_exactly_one_face",
     "test_enrols_a_new_gallery",
     "test_exits_when_encodings_are_missing",
     "test_exits_when_the_camera_cannot_be_opened",
     "test_exits_when_the_camera_stops_delivering",
+    "test_frames_with_any_face_are_checked",
     "test_never_enrols_when_there_are_already_many_captures",
     "test_quit_keys_close_the_window",
     "test_recognizes_from_twenty_encodings",
@@ -51,7 +51,7 @@ def keys(monkeypatch):
 def watch(camera):
     session = RecognitionSession(
         start_check=lambda frame: pytest.fail("no face, so no check"),
-        save=lambda frame, encodings: pytest.fail("nothing to save"),
+        save=lambda frame, encoding: pytest.fail("nothing to save"),
         max_checks=1,
     )
     recognize.watch_camera(camera, "window", lambda gray: np.empty((0, 4)), session)
@@ -73,13 +73,13 @@ def test_exits_when_the_camera_stops_delivering(keys, monkeypatch):
 @pytest.mark.parametrize(("known", "captures"), [(0, 0), (19, 19), (0, 19)])
 def test_enrols_a_new_gallery(known, captures):
     data = (np.zeros(128),) * known
-    assert recognize.choose_check(data, captures) is recognize.enrol_face
+    assert recognize.choose_check(data, captures) is recognize.check_enrolment
 
 
 @pytest.mark.parametrize("captures", [20, 3000])
 def test_recognizes_from_twenty_encodings(captures):
     check = recognize.choose_check((np.zeros(128),) * 20, captures)
-    assert check not in (None, recognize.enrol_face)
+    assert check not in (None, recognize.check_enrolment)
 
 
 def test_never_enrols_when_there_are_already_many_captures():
@@ -94,20 +94,6 @@ def test_exits_when_encodings_are_missing(monkeypatch, tmp_path):
         recognize.recognize()
 
 
-@pytest.mark.parametrize(("faces", "accepted"), [(0, 0), (1, 1), (2, 0)])
-def test_enrolment_accepts_exactly_one_face(monkeypatch, faces, accepted):
-    monkeypatch.setattr(
-        recognize.face_recognition, "face_locations", lambda rgb, model: []
-    )
-    monkeypatch.setattr(
-        recognize.face_recognition,
-        "face_encodings",
-        lambda rgb, boxes, model: [np.zeros(128)] * faces,
-    )
-    matches, encodings = recognize.enrol_face(np.zeros((48, 64, 3), np.uint8))
-    assert (matches, len(encodings)) == (accepted, faces)
-
-
 def test_exits_when_the_camera_cannot_be_opened(monkeypatch, tmp_path):
     monkeypatch.setattr(recognize, "default_path", lambda: tmp_path)
     monkeypatch.setattr(
@@ -115,3 +101,13 @@ def test_exits_when_the_camera_cannot_be_opened(monkeypatch, tmp_path):
     )
     with pytest.raises(SystemExit, match="could not be opened"):
         recognize.recognize(camera=7)
+
+
+@pytest.mark.parametrize(
+    ("faces", "worth_checking"), [(0, False), (1, True), (2, True)]
+)
+def test_frames_with_any_face_are_checked(faces, worth_checking):
+    boxes = [(1, 20, 10, 10)] * faces
+    frame = np.zeros((48, 64, 3), np.uint8)
+    detected, _ = recognize.detect_face(frame, lambda gray: np.array(boxes))
+    assert detected is worth_checking

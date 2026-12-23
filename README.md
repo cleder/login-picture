@@ -60,7 +60,7 @@ Deleting a picture also removes its encoding from recognition.
 From 20 encodings on, `recognize` only saves pictures of a face it recognizes.
 Test it with `uv run login-picture recognize` and see how it performs. You may
 want to fine tune the `tolerance` parameter in
-`src/login_picture/recognize.py`.
+`src/login_picture/check.py`.
 
 Run `recognize-login.sh` on startup. It saves up to four pictures with their
 encodings, at least one second apart, into `~/Pictures/login-capture/`, to be

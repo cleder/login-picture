@@ -7,13 +7,15 @@ from typing import Protocol
 
 from numpy import ndarray
 
+from login_picture.check import CheckResult
+
 __all__ = [
     "AFTER_FIRST_MATCH",
     "CAPTURE_SPACING",
     "GIVE_UP_AFTER",
     "MAX_CAPTURES",
-    "Check",
     "RecognitionSession",
+    "RunningCheck",
 ]
 
 MAX_CAPTURES = 4
@@ -24,14 +26,14 @@ AFTER_FIRST_MATCH = 5.0
 logger = logging.getLogger(__name__)
 
 
-class Check(Protocol):
+class RunningCheck(Protocol):
     """A running check, such as the ``AsyncResult`` of a process pool."""
 
     def ready(self) -> bool:
         """Whether the result is available."""
 
-    def get(self) -> tuple[int, list[ndarray]]:
-        """Return the number of matches and the encodings found in the frame."""
+    def get(self) -> CheckResult:
+        """Return the result of the check."""
 
 
 class RecognitionSession:
@@ -43,8 +45,8 @@ class RecognitionSession:
 
     def __init__(
         self,
-        start_check: Callable[[ndarray], Check],
-        save: Callable[[ndarray, list[ndarray]], None],
+        start_check: Callable[[ndarray], RunningCheck],
+        save: Callable[[ndarray, ndarray | None], None],
         max_checks: int,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -52,7 +54,7 @@ class RecognitionSession:
         self._save = save
         self._max_checks = max_checks
         self._clock = clock
-        self._pending: list[tuple[Check, ndarray]] = []
+        self._pending: list[tuple[RunningCheck, ndarray]] = []
         self._captures = 0
         self._next_check_at = clock()
         self._deadline = clock() + GIVE_UP_AFTER
@@ -85,15 +87,15 @@ class RecognitionSession:
             self._pending.remove(pending)
             self._handle(*pending)
 
-    def _handle(self, check: Check, frame: ndarray) -> None:
+    def _handle(self, check: RunningCheck, frame: ndarray) -> None:
         try:
-            matches, encodings = check.get()
+            result = check.get()
         except Exception:  # a broken check must not end the session
             logger.exception("Check failed")
             return
-        if not matches or self._captures >= MAX_CAPTURES:
+        if not result.matched or self._captures >= MAX_CAPTURES:
             return
         if not self._captures:
             self._deadline = self._clock() + AFTER_FIRST_MATCH
         self._captures += 1
-        self._save(frame, encodings)
+        self._save(frame, result.encoding)

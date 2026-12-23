@@ -5,6 +5,7 @@ from itertools import pairwise
 import numpy as np
 import pytest
 
+from login_picture.check import CheckResult
 from login_picture.session import RecognitionSession
 
 __all__ = [
@@ -35,7 +36,7 @@ class FakeCheck:
     def get(self):
         if self.error:
             raise self.error
-        return self.matches, [np.zeros(128)]
+        return CheckResult(bool(self.matches), np.zeros(128))
 
 
 class Harness:
@@ -47,7 +48,7 @@ class Harness:
         self._default = default or {"matches": 0}
         self.session = RecognitionSession(
             start_check=self._start,
-            save=lambda frame, encodings: self.saved.append(frame),
+            save=lambda frame, encoding: self.saved.append(frame),
             max_checks=max_checks,
             clock=lambda: self.now,
         )
