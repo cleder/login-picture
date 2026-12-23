@@ -26,6 +26,11 @@ _Avoid_: Task, future, recognition job
 A check that finds the owner in the frame.
 _Avoid_: Hit, success
 
+**Facing match**:
+A match in which the owner's head is turned towards the camera. Where the eyes
+look does not matter.
+_Avoid_: Frontal match
+
 **Capture**:
 A saved picture of a face.
 _Avoid_: Photo, snapshot, image

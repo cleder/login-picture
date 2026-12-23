@@ -35,7 +35,8 @@ class FakeCamera:
     def __exit__(self, *error):
         self.released = True
 
-    def faces(self):
+    def faces(self, facing=None):
+        self.facing = facing
         while True:
             yield FRAME
 
@@ -80,4 +81,5 @@ def test_saves_matches_and_releases_camera_and_workers(monkeypatch, tmp_path):
     recognize.recognize()
     assert len(list(tmp_path.glob("*.jpg"))) == 1
     assert cameras[0].released
+    assert cameras[0].facing is recognize.is_facing
     assert multiprocessing.active_children() == []

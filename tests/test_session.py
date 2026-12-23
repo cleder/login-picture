@@ -12,23 +12,30 @@ __all__ = [
     "FRAME",
     "FakeCheck",
     "Harness",
+    "numbered",
+    "saved_numbers",
     "test_a_check_that_never_finishes_does_not_block",
     "test_a_crashing_check_is_a_non_match",
     "test_captures_are_at_least_a_second_apart",
     "test_closes_five_seconds_after_first_match_without_a_face",
+    "test_closing_early_saves_the_reserve_once",
     "test_gives_up_after_thirty_seconds_and_saves_nothing",
     "test_late_non_match_does_not_keep_the_session_open",
     "test_limits_running_checks",
+    "test_saves_only_facing_matches",
     "test_slow_checks_still_give_four_captures",
     "test_stops_at_four_captures",
+    "test_the_countdown_starts_with_the_first_facing_match",
+    "test_without_a_facing_match_the_least_angled_is_saved_at_the_end",
 ]
 
 FRAME = np.zeros((2, 2, 3), np.uint8)
 
 
 class FakeCheck:
-    def __init__(self, matches=1, done=True, error=None):
+    def __init__(self, matches=1, done=True, error=None, angle=0.0):
         self.matches, self.done, self.error = matches, done, error
+        self.angle = angle
 
     def ready(self):
         return self.done
@@ -36,7 +43,7 @@ class FakeCheck:
     def get(self):
         if self.error:
             raise self.error
-        return CheckResult(bool(self.matches), np.zeros(128))
+        return CheckResult(bool(self.matches), np.zeros(128), self.angle)
 
 
 class Harness:
@@ -152,3 +159,48 @@ def test_a_crashing_check_is_a_non_match(error, caplog):
     h.run(2)
     assert len(h.saved) == 1
     assert "Check failed" in caplog.text
+
+
+def numbered(number):
+    return np.full((2, 2, 3), number, np.uint8)
+
+
+def saved_numbers(harness):
+    return [int(frame[0, 0, 0]) for frame in harness.saved]
+
+
+def test_saves_only_facing_matches():
+    h = Harness(FakeCheck(angle=0.3), FakeCheck(), default={"angle": 0.3})
+    h.step(frame=numbered(1))
+    h.step(1, numbered(2))
+    h.run(10, frame=numbered(3))
+    assert h.finished()
+    assert saved_numbers(h) == [2]
+
+
+def test_without_a_facing_match_the_least_angled_is_saved_at_the_end():
+    h = Harness(FakeCheck(angle=0.4), FakeCheck(angle=0.2), FakeCheck(angle=0.3))
+    for number in (1, 2, 3):
+        h.step(1, numbered(number))
+    h.run(25, frame=None)
+    assert not h.finished()
+    assert h.saved == []
+    h.run(3, frame=None)
+    assert h.finished()
+    assert saved_numbers(h) == [2]
+
+
+def test_the_countdown_starts_with_the_first_facing_match():
+    h = Harness(FakeCheck(angle=0.3), default={"matches": 0})
+    h.step()
+    h.run(10, frame=None)
+    assert not h.finished()
+
+
+def test_closing_early_saves_the_reserve_once():
+    h = Harness(FakeCheck(angle=0.3))
+    h.step()
+    h.session.close()
+    h.session.close()
+    assert h.finished()
+    assert len(h.saved) == 1

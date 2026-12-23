@@ -18,8 +18,10 @@ __all__ = [
     "capture",
     "test_an_output_can_be_used_again_with_the_same_background",
     "test_carries_on_past_a_bad_picture",
+    "test_each_angle_limit_has_its_own_output",
     "test_each_background_has_its_own_output",
     "test_falls_back_to_the_detector_of_the_checks",
+    "test_leaves_out_angled_faces",
     "test_no_faces_in_a_blank_picture",
     "test_output_is_outside_the_gallery",
     "test_pictures_without_a_record_have_their_background",
@@ -106,3 +108,20 @@ def test_pictures_without_a_record_have_their_background(tmp_path):
     with pytest.raises(SystemExit, match="--background keep"):
         _claim_output(tmp_path, Background.BLUR)
     _claim_output(tmp_path, Background.KEEP)
+
+
+@pytest.mark.parametrize(("angle", "faces"), [(0.1, 1), (0.2, 0)])
+def test_leaves_out_angled_faces(capture, monkeypatch, angle, faces):
+    monkeypatch.setattr(
+        "login_picture.align.locate_faces", lambda rgb: [(60, 220, 180, 100)]
+    )
+    monkeypatch.setattr("login_picture.align.face_angle", lambda rgb, box: angle)
+    assert len(_face_cutter(max_angle=0.12)(capture)) == faces
+
+
+def test_each_angle_limit_has_its_own_output(tmp_path):
+    assert default_output(max_angle=0.12) != default_output()
+    _claim_output(tmp_path, Background.KEEP, 0.12)
+    _claim_output(tmp_path, Background.KEEP, 0.12)
+    with pytest.raises(SystemExit, match="--max-angle 0.12"):
+        _claim_output(tmp_path, Background.KEEP)

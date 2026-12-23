@@ -16,6 +16,8 @@ from typing import Self
 import cv2
 from numpy import ndarray
 
+from login_picture.pose import Box
+
 __all__ = [
     "CAMERA_NUMBERS",
     "CAMERA_TIMEOUT",
@@ -65,11 +67,14 @@ class Camera:
         self._video.release()
         cv2.destroyAllWindows()
 
-    def faces(self) -> Iterator[ndarray | None]:
+    def faces(
+        self, facing: Callable[[ndarray, Box], bool] | None = None
+    ) -> Iterator[ndarray | None]:
         """
         Show the preview until the user quits.
 
-        Yield once for every tick: a frame showing a face, or ``None``.
+        Yield once for every tick: a frame showing a face, or ``None``. With
+        ``facing``, faces that look away are marked in the preview.
         """
         _create_window()
         detector = _get_face_detector(self._min_face_size)
@@ -77,7 +82,9 @@ class Camera:
         last_frame_at = time.monotonic()
         while True:
             # the first frames are skipped to allow the camera to adjust
-            delivered, face = self._show_next(detector, frame_count < WARM_UP_FRAMES)
+            delivered, face = self._show_next(
+                detector, facing, frame_count < WARM_UP_FRAMES
+            )
             if delivered:
                 frame_count += 1
                 last_frame_at = time.monotonic()
@@ -88,7 +95,10 @@ class Camera:
                 return
 
     def _show_next(
-        self, detector: Callable[[ndarray], ndarray], warming_up: bool
+        self,
+        detector: Callable[[ndarray], ndarray],
+        facing: Callable[[ndarray, Box], bool] | None,
+        warming_up: bool,
     ) -> tuple[bool, ndarray | None]:
         """Read and display a frame; return it if it is worth checking."""
         delivered, frame = self._video.read()
@@ -98,7 +108,7 @@ class Camera:
         frame.flags.writeable = False
         # flip the frame so that it is the mirror view
         flipped = cv2.flip(frame, 1)
-        found = _mark_faces(flipped, detector, warming_up)
+        found = _mark_faces(frame, flipped, detector, facing, warming_up)
         cv2.imshow(WINDOW_NAME, flipped)
         return True, frame if found and not warming_up else None
 
@@ -185,16 +195,27 @@ def _get_face_detector(min_size: int) -> Callable[[ndarray], ndarray]:
 
 
 def _mark_faces(
+    frame: ndarray,
     flipped: ndarray,
     detector: Callable[[ndarray], ndarray],
+    facing: Callable[[ndarray, Box], bool] | None,
     warming_up: bool,
 ) -> bool:
     """Draw a box around each face and report whether there was one."""
     faces = detector(cv2.cvtColor(flipped, cv2.COLOR_BGR2GRAY))
-    color = (0, 0, 255) if warming_up else (0, 255, 0)
     for x, y, w, h in faces:
-        cv2.rectangle(flipped, (x, y), (x + w, y + h), color, 3)
         label = f"Face {w}x{h}"
+        color = (0, 0, 255) if warming_up else (0, 255, 0)
+        # the face is found in the mirror view, but judged in the frame itself
+        right = frame.shape[1] - x
+        if (
+            facing
+            and not warming_up
+            and not facing(frame, (y, right, y + h, right - w))
+        ):
+            color = (0, 165, 255)  # orange
+            label = "Look at the camera"
+        cv2.rectangle(flipped, (x, y), (x + w, y + h), color, 3)
         size, _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 1, 2)
         cv2.rectangle(
             flipped, (x, y - size[1]), (x + size[0], y), (255, 255, 255), cv2.FILLED

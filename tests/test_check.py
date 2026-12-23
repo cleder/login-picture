@@ -16,6 +16,7 @@ __all__ = [
     "test_no_match_without_the_owner",
     "test_only_the_closest_face_is_returned",
     "test_owner_matches_whatever_the_order",
+    "test_the_angle_is_that_of_the_matched_face",
     "test_tolerance",
 ]
 
@@ -37,8 +38,12 @@ def see(monkeypatch):
 
     def faces(*encodings):
         monkeypatch.setattr(
-            check.face_recognition, "face_locations", lambda rgb, model: []
+            check.face_recognition,
+            "face_locations",
+            lambda rgb, model: [(number, 0, 0, 0) for number in range(len(encodings))],
         )
+        # the angle of a face is the number of its place in the frame
+        monkeypatch.setattr(check, "face_angle", lambda rgb, box: float(box[0]))
         monkeypatch.setattr(
             check.face_recognition,
             "face_encodings",
@@ -60,6 +65,11 @@ def test_only_the_closest_face_is_returned(see):
     closest = near_owner(0.1)
     see(near_owner(0.3), closest)
     assert check.check_owner(KNOWN, FRAME).encoding is closest
+
+
+def test_the_angle_is_that_of_the_matched_face(see):
+    see(STRANGER, OWNER)
+    assert check.check_owner(KNOWN, FRAME).angle == 1
 
 
 @pytest.mark.parametrize(("distance", "matched"), [(0.39, True), (0.41, False)])

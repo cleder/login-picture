@@ -8,6 +8,7 @@ from typing import Protocol
 from numpy import ndarray
 
 from login_picture.check import CheckResult
+from login_picture.pose import MAX_ANGLE
 
 __all__ = [
     "AFTER_FIRST_MATCH",
@@ -40,7 +41,9 @@ class RecognitionSession:
     """
     Decide which frames to check, which to save and when to stop.
 
-    Call :meth:`advance` for every camera tick until :attr:`finished`.
+    Call :meth:`advance` for every camera tick until :attr:`finished`, and
+    :meth:`close` when stopping earlier. Matches facing the camera are saved. If
+    there is none, closing saves the match that looked away the least.
     """
 
     def __init__(
@@ -56,6 +59,7 @@ class RecognitionSession:
         self._clock = clock
         self._pending: list[tuple[RunningCheck, ndarray]] = []
         self._captures = 0
+        self._reserve: tuple[CheckResult, ndarray] | None = None
         self._next_check_at = clock()
         self._deadline = clock() + GIVE_UP_AFTER
         self.finished = False
@@ -72,11 +76,21 @@ class RecognitionSession:
         self._collect()
         now = self._clock()
         if self._captures >= MAX_CAPTURES or now >= self._deadline:
-            self.finished = True
+            self.close()
         elif frame is not None and self._can_check(now):
             # spacing the checks also spaces the captures
             self._next_check_at = now + CAPTURE_SPACING
             self._pending.append((self._start_check(frame), frame))
+
+    def close(self) -> None:
+        """End the session, saving the reserve if nothing else was saved."""
+        if self.finished:
+            return
+        self._collect()
+        if not self._captures and self._reserve:
+            result, frame = self._reserve
+            self._save(frame, result.encoding)
+        self.finished = True
 
     def _can_check(self, now: float) -> bool:
         return now >= self._next_check_at and len(self._pending) < self._max_checks
@@ -94,6 +108,10 @@ class RecognitionSession:
             logger.exception("Check failed")
             return
         if not result.matched or self._captures >= MAX_CAPTURES:
+            return
+        if result.angle > MAX_ANGLE:
+            if not self._reserve or result.angle < self._reserve[0].angle:
+                self._reserve = result, frame
             return
         if not self._captures:
             self._deadline = self._clock() + AFTER_FIRST_MATCH

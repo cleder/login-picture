@@ -30,6 +30,10 @@ to take a photo when you login.
 - `login-picture encode`: compute the missing face encodings
 - `login-picture align`: write aligned copies of your captures
 
+`recognize` saves pictures in which you face the camera. The box around your
+face turns orange when you look away. If you never face the camera, it saves the
+picture that looked away the least.
+
 Prefix them with `uv run`, for example `uv run login-picture recognize`. Use
 `--camera` to select another camera.
 
@@ -101,6 +105,10 @@ copies go to `login-capture-aligned-blur/` and `login-capture-aligned-remove/`.
 The person is found with the
 [PP-HumanSeg](https://github.com/opencv/opencv_zoo/tree/main/models/human_segmentation_pphumanseg)
 model, licensed under Apache 2.0.
+
+Use `--max-angle 0.12` to leave out faces that look away from the camera. A
+smaller number is stricter. These copies go to their own directory, such as
+`login-capture-aligned-angle0.12/`.
 
 ##### Animated GIF with imagemagic
 
