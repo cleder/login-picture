@@ -1,1 +1,1 @@
-.\venv\Scripts\python.exe detcap.py
+"%~dp0.venv\Scripts\login-picture.exe" capture

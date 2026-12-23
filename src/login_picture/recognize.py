@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Recognize my face."""
 
 import datetime
@@ -14,7 +13,6 @@ from multiprocessing.pool import AsyncResult, Pool
 import cv2
 import face_recognition
 import numpy as np
-import typer
 from numpy import ndarray
 
 __all__ = [
@@ -28,7 +26,7 @@ __all__ = [
     "get_image_path",
     "get_max_workers",
     "load_encodings",
-    "main",
+    "recognize",
     "recognize_face",
     "run_recognition",
     "save_image_and_encoding",
@@ -98,7 +96,7 @@ def get_camera_capture(
 def get_face_detector(min_size: int) -> Callable[[ndarray], ndarray]:
     """Create a face detection classifier and return a detection function."""
     datapath = (  # noqa: ECE001
-        pathlib.Path(__file__).resolve().parents[0]
+        pathlib.Path(__file__).resolve().parent
         / "data"
         / "haarcascade_frontalface_default.xml"
     )
@@ -198,15 +196,20 @@ def run_recognition(
     if len(futures) < get_max_workers() + 1 and check_faces:
         # Start a new recognition task
         futures.append(pool.apply_async(recognize_face, (known_encodings, frame)))
-    # Check if any of the tasks are done
-    for result in futures:
-        if result.ready():
-            matches, encodings, origin_frame = result.get()
-            futures.remove(result)
-            if matches:
-                print(f"Found {matches} matches")
-                return matches, encodings, origin_frame
-    return 0, [], frame
+    return _first_match(futures) or (0, [], frame)
+
+
+def _first_match(
+    futures: list[AsyncResult],
+) -> tuple[int, list[ndarray], ndarray] | None:
+    """Drop finished tasks until one of them reports a match."""
+    for result in [task for task in futures if task.ready()]:
+        futures.remove(result)
+        matches, encodings, origin_frame = result.get()
+        if matches:
+            print(f"Found {matches} matches")
+            return matches, encodings, origin_frame
+    return None
 
 
 def save_image_and_encoding(frame: ndarray, encodings: list[ndarray]) -> None:
@@ -247,8 +250,8 @@ def capture_and_display(
     return detected and not skip, frame_count, frame
 
 
-def main(camera: int = 0) -> None:
-    """Run the main program."""
+def recognize(camera: int = 0) -> None:
+    """Capture frames until a known face is recognized."""
     data = load_encodings(get_image_path())
     vid, min_size = get_camera_capture(camera=camera)
     window_name = create_window()
@@ -286,7 +289,3 @@ def main(camera: int = 0) -> None:
             vid.release()
 
     cv2.destroyAllWindows()
-
-
-if __name__ == "__main__":
-    typer.run(main)
