@@ -28,7 +28,6 @@ to take a photo when you login.
 
 - `login-picture recognize`: save pictures of your face
 - `login-picture encode`: compute the missing face encodings
-- `login-picture stealth`: save a picture without any interaction
 
 Prefix them with `uv run`, for example `uv run login-picture recognize`. Use
 `--camera` to select another camera.
