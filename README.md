@@ -28,6 +28,7 @@ to take a photo when you login.
 
 - `login-picture recognize`: save pictures of your face
 - `login-picture encode`: compute the missing face encodings
+- `login-picture align`: write aligned copies of your captures
 
 Prefix them with `uv run`, for example `uv run login-picture recognize`. Use
 `--camera` to select another camera.
@@ -83,8 +84,22 @@ to train the howdy models. It may also be fun to
 
 #### Create time lapse of your pictures
 
-I used [Face-Alignment](https://github.com/SajjadAemmi/Face-Alignment) as a
-preprocessor.
+First align your captures, so that the face is in the same place in every
+picture:
+
+```sh
+uv run login-picture align
+```
+
+The aligned copies are written to `~/Pictures/login-capture-aligned/`, or to the
+directory given with `--output`. Captures that are already aligned are skipped.
+Your captures are not changed.
+
+The alignment code in `src/login_picture/vendor/` comes from NVIDIA's
+[FFHQ dataset](https://github.com/NVlabs/ffhq-dataset), by way of
+[Face-Alignment](https://github.com/SajjadAemmi/Face-Alignment). It is licensed
+[CC BY-NC-SA 4.0](http://creativecommons.org/licenses/by-nc-sa/4.0/), for
+non-commercial use only.
 
 ##### Animated GIF with imagemagic
 

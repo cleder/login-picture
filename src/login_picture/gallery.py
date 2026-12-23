@@ -62,11 +62,11 @@ class Gallery:
 
     def capture_count(self) -> int:
         """Count the stored captures."""
-        return len(self._captures())
+        return len(self.captures())
 
     def known_encodings(self) -> tuple[ndarray, ...]:
         """Return the readable encodings of the captures that still exist."""
-        loaded = (self._load(self._encoding_of(c)) for c in self._captures())
+        loaded = (self._load(self._encoding_of(c)) for c in self.captures())
         return tuple(encoding for encoding in loaded if encoding is not None)
 
     def add(self, frame: ndarray, encoding: ndarray | None) -> None:
@@ -89,11 +89,12 @@ class Gallery:
         ``encode_faces`` returns one encoding for each face in a picture.
         Captures are handled as the result is consumed.
         """
-        for capture in self._captures():
+        for capture in self.captures():
             if self._needs_encoding(capture):
                 yield capture, self._encode(capture, encode_faces)
 
-    def _captures(self) -> list[pathlib.Path]:
+    def captures(self) -> list[pathlib.Path]:
+        """Return the stored captures, oldest first."""
         return sorted(self._path.glob("*.jpg"))
 
     def _encoding_of(self, capture: pathlib.Path) -> pathlib.Path:

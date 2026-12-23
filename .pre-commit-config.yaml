@@ -90,7 +90,8 @@ repos:
     rev: v5.4.3
     hooks:
       - id: jscpd
-        exclude: ^src/login_picture/data/
+        # vendored code is kept close to its source
+        exclude: ^src/login_picture/(data|vendor)/
         description: Check for duplicated code
   - repo: https://github.com/owenlamont/ryl-pre-commit
     rev: v0.30.0
@@ -162,6 +163,7 @@ repos:
     rev: v2.19.0rc1
     hooks:
       - id: safelint
+        exclude: ^src/login_picture/vendor/
         description: 'Checks source files against safety-critical coding rules inspired by Gerard J. Holzmann''s Power of Ten (NASA/JPL). Catches oversized functions, deep nesting, bare excepts, global mutation, unbounded loops, and more. Every supported language ships as an opt-in extra in v2.0.0+ - pick the matching one via ``additional_dependencies`` in your ``.pre-commit-config.yaml``: ``[''safelint[python]'']``, ``[''safelint[javascript]'']``, ``[''safelint[typescript]'']``, ``[''safelint[java]'']``, ``[''safelint[rust]'']``, ``[''safelint[go]'']``, ``[''safelint[php]'']``, ``[''safelint[c]'']``, ``[''safelint[cpp]'']``, or ``[''safelint[all]'']``. Without an extra, the hook installs only the engine and exits with a clear install hint on first run.
 
           '
