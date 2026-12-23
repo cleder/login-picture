@@ -139,7 +139,9 @@ name = "login-picture"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "dlib" },
     { name = "face-recognition" },
+    { name = "face-recognition-models" },
     { name = "numpy" },
     { name = "opencv-contrib-python" },
     { name = "setuptools" },
@@ -157,7 +159,9 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "dlib", specifier = ">=20.0.1" },
     { name = "face-recognition", specifier = ">=1.3.0" },
+    { name = "face-recognition-models", specifier = ">=0.3.0" },
     { name = "numpy", specifier = ">=2.5.2" },
     { name = "opencv-contrib-python", specifier = ">=5.0.0.93" },
     { name = "setuptools", specifier = "<81" },

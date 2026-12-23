@@ -30,6 +30,11 @@ _Avoid_: Hit, success
 A saved picture of a face.
 _Avoid_: Photo, snapshot, image
 
+**Aligned capture**:
+A copy of a capture, cropped and rotated so that the face is in the same place
+in every picture.
+_Avoid_: Normalized image
+
 **Encoding**:
 The numeric description of the face in one capture, used as a reference in later
 checks.

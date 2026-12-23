@@ -4,6 +4,7 @@ The camera and its full screen preview.
 Everything that touches the device or the screen lives here.
 """
 
+import logging
 import pathlib
 import sys
 import time
@@ -16,8 +17,10 @@ import cv2
 from numpy import ndarray
 
 __all__ = [
+    "CAMERA_NUMBERS",
     "CAMERA_TIMEOUT",
     "FACE_RATIO",
+    "PROBE_FRAMES",
     "QUIT_KEYS",
     "WARM_UP_FRAMES",
     "WINDOW_NAME",
@@ -28,6 +31,10 @@ WARM_UP_FRAMES = 10
 CAMERA_TIMEOUT = 3.0
 QUIT_KEYS = (27, ord("q"))  # Esc or q
 WINDOW_NAME = "Recognize me"
+# camera numbers that are tried when the requested one is not responding
+CAMERA_NUMBERS = range(10)
+PROBE_FRAMES = 10
+logger = logging.getLogger(__name__)
 # a face must be at least this fraction of the shorter side of the picture
 FACE_RATIO = 3
 
@@ -40,12 +47,8 @@ class Camera:
     """
 
     def __init__(self, index: int = 0) -> None:
-        self._video = cv2.VideoCapture(index)
-        if not self._video.isOpened():
-            sys.exit(f"Camera {index} could not be opened.")
-        # set the resolution to the maximum value
-        self._video.set(cv2.CAP_PROP_FRAME_WIDTH, 10_000)
-        self._video.set(cv2.CAP_PROP_FRAME_HEIGHT, 10_000)
+        """Open the camera, or another one if it is not responding."""
+        self._video = _open_responding_camera(index)
         width = self._video.get(cv2.CAP_PROP_FRAME_WIDTH)
         height = self._video.get(cv2.CAP_PROP_FRAME_HEIGHT)
         self._min_face_size = int(min(width, height) / FACE_RATIO)
@@ -98,6 +101,64 @@ class Camera:
         found = _mark_faces(flipped, detector, warming_up)
         cv2.imshow(WINDOW_NAME, flipped)
         return True, frame if found and not warming_up else None
+
+
+def _open_responding_camera(index: int) -> cv2.VideoCapture:
+    """
+    Open the requested camera, falling back to the nearest one that responds.
+
+    A fallback has to deliver colour, which rules out infrared sensors.
+    """
+    video = _open(index, needs_colour=False)
+    if video is not None:
+        return video
+    # camera numbers shift when devices are reconnected, so look nearby first
+    others = sorted(
+        (number for number in CAMERA_NUMBERS if number != index),
+        key=lambda number: (abs(number - index), number < index),
+    )
+    for number in others:
+        video = _open(number, needs_colour=True)
+        if video is not None:
+            logger.warning(
+                "Camera %d is not responding, using camera %d", index, number
+            )
+            return video
+    sys.exit(f"Camera {index} is not responding and there is no other camera.")
+
+
+def _open(index: int, needs_colour: bool) -> cv2.VideoCapture | None:
+    """Open a camera and make sure that it delivers usable frames."""
+    video = cv2.VideoCapture(index)
+    if video.isOpened():
+        # set the resolution to the maximum value
+        video.set(cv2.CAP_PROP_FRAME_WIDTH, 10_000)
+        video.set(cv2.CAP_PROP_FRAME_HEIGHT, 10_000)
+        if _delivers(video, needs_colour):
+            return video
+    video.release()
+    return None
+
+
+def _delivers(video: cv2.VideoCapture, needs_colour: bool) -> bool:
+    """Read a few frames, within the camera timeout, looking for a usable one."""
+    deadline = time.monotonic() + CAMERA_TIMEOUT
+    frames = 0
+    while frames < PROBE_FRAMES and time.monotonic() < deadline:
+        delivered, frame = video.read()
+        if not delivered:
+            time.sleep(0.1)
+            continue
+        if not needs_colour or _has_colour(frame):
+            return True
+        frames += 1
+    return False
+
+
+def _has_colour(frame: ndarray) -> bool:
+    """Greyscale frames have identical blue, green and red channels."""
+    blue, green, red = cv2.split(frame)
+    return bool((blue != green).any() or (green != red).any())
 
 
 def _create_window() -> None:
