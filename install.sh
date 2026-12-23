@@ -12,5 +12,6 @@ if [[ "$(uname)" == Darwin ]]; then
 fi
 
 echo '#!/usr/bin/env bash' >"$script"
-echo "\"$PWD/.venv/bin/login-picture\" recognize" >>"$script"
+# %q keeps a folder name from being read as shell syntax at login
+printf '%q recognize\n' "$PWD/.venv/bin/login-picture" >>"$script"
 chmod +x "$script"
