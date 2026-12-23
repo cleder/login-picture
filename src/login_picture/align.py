@@ -1,6 +1,7 @@
 """Normalize captures, so that the face is in the same place in every picture."""
 
 import pathlib
+import sys
 from collections.abc import Callable
 
 import cv2
@@ -8,7 +9,8 @@ import dlib
 import face_recognition_models
 from numpy import ndarray
 
-from login_picture.check import DETECTION_METHOD
+from login_picture.background import Background, background_changer
+from login_picture.check import DETECTION_METHOD, locate_faces
 from login_picture.gallery import Gallery, default_path
 
 __all__ = ["PADDING", "SIZE", "align", "align_captures", "default_output"]
@@ -18,15 +20,49 @@ SIZE = 1024
 PADDING = 0.5
 
 
-def default_output() -> pathlib.Path:
-    """Next to the gallery, so that aligned pictures are not taken for captures."""
-    return default_path().with_name("login-capture-aligned")
+def default_output(background: Background = Background.KEEP) -> pathlib.Path:
+    """
+    Next to the gallery, so that aligned pictures are not taken for captures.
+
+    Each treatment of the background has its own directory, because pictures
+    that already exist are not written again.
+    """
+    suffix = "" if background is Background.KEEP else f"-{background}"
+    return default_path().with_name(f"login-capture-aligned{suffix}")
 
 
-def align(output: pathlib.Path | None = None) -> None:
+def align(
+    output: pathlib.Path | None = None,
+    background: Background = Background.KEEP,
+) -> None:
     """Write an aligned copy of every capture that does not have one yet."""
+    target = output or default_output(background)
+    _claim_output(target, background)
     gallery = Gallery(default_path(), DETECTION_METHOD)
-    align_captures(gallery.captures(), output or default_output(), _face_cutter())
+    cut, change = _face_cutter(), background_changer(background)
+    align_captures(
+        gallery.captures(),
+        target,
+        lambda capture: [change(face) for face in cut(capture)],
+    )
+
+
+def _claim_output(output: pathlib.Path, background: Background) -> None:
+    """
+    Record the treatment of the background, and refuse to mix two of them.
+
+    Pictures that exist are skipped, so a mix would leave the old ones in place.
+    """
+    record = output / ".background"
+    if record.exists():
+        used = record.read_text().strip()
+    else:
+        # pictures without a record were written with the background kept
+        used = Background.KEEP if any(output.glob("*.jpg")) else background
+    if used != background:
+        sys.exit(f"{output} holds pictures made with --background {used}.")
+    output.mkdir(parents=True, exist_ok=True)
+    record.write_text(f"{background}\n")
 
 
 def align_captures(
@@ -77,6 +113,13 @@ def _face_cutter() -> Callable[[pathlib.Path], list[ndarray]]:
         face_recognition_models.pose_predictor_model_location()
     )
 
+    def find(picture: ndarray) -> list:
+        """Use the fast detector, and the one of the checks if it finds nothing."""
+        return list(detector(picture, 1)) or [
+            dlib.rectangle(left, top, right, bottom)  # type: ignore
+            for top, right, bottom, left in locate_faces(picture)
+        ]
+
     def cut(path: pathlib.Path) -> list[ndarray]:
         picture = dlib.load_rgb_image(str(path))  # type: ignore
         return [
@@ -86,7 +129,7 @@ def _face_cutter() -> Callable[[pathlib.Path], list[ndarray]]:
                 ),
                 cv2.COLOR_RGB2BGR,
             )
-            for face in detector(picture, 1)
+            for face in find(picture)
         ]
 
     return cut

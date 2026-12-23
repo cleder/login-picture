@@ -20,6 +20,8 @@ repos:
     rev: v6.0.0
     hooks:
       - id: check-added-large-files
+        # the model files the app needs
+        exclude: ^src/login_picture/data/
         description: prevents giant files from being committed.
       - id: check-case-conflict
         description: checks for files that would conflict in case-insensitive filesystems.
