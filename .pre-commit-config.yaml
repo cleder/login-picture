@@ -78,8 +78,7 @@ repos:
     rev: v5.4.3
     hooks:
       - id: jscpd
-        # the standalone capture scripts intentionally repeat their setup code
-        exclude: ^src/login_picture/(data/|capture\.py$|stealthy\.py$)
+        exclude: ^src/login_picture/data/
         description: Check for duplicated code
   - repo: https://github.com/owenlamont/ryl-pre-commit
     rev: v0.30.0

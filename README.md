@@ -12,8 +12,8 @@ The dependencies are declared in `pyproject.toml`.
 ### Linux
 
 Execute the installation script with `./install.sh`. This will run `uv sync` and
-create the executable bash scripts `capture-login.sh` and `recognize-login.sh`
-in your home directory. You can run either as a
+create the executable bash script `recognize-login.sh` in your home directory.
+You can run it as a
 [startup script](https://www.howtogeek.com/686952/how-to-manage-startup-programs-on-ubuntu-linux/)
 to take your photo whenever you login.
 
@@ -26,19 +26,12 @@ to take a photo when you login.
 
 ### Commands
 
-- `login-picture capture`: show the camera and save a picture of a face
-- `login-picture recognize`: save a picture once your face is recognized
+- `login-picture recognize`: save pictures of your face
 - `login-picture encode`: compute the missing face encodings
 - `login-picture stealth`: save a picture without any interaction
 
-Prefix them with `uv run`, for example `uv run login-picture capture`. Use
+Prefix them with `uv run`, for example `uv run login-picture recognize`. Use
 `--camera` to select another camera.
-
-### Face detection
-
-The script `capture-login.sh` will terminate and write a picture of you into the
-directory `~/Pictures/login-capture` once it detected a face looking into the
-webcam.
 
 ### Face recognition
 
@@ -48,26 +41,28 @@ webcam.
 sudo apt-get install build-essential cmake libopenblas-dev liblapack-dev libx11-dev libgtk-3-dev
 ```
 
-#### Training
+#### Enrolment
 
-Once you have captured a decent amount of pictures you can compute face
-embedding vectors for your images with `uv run login-picture encode`. This will
-write an encoding file next to the original captured image of your face with the
-extension `.cnn-encoded.pickle`. No embeddings will be written for pictures
-where more than one face was detected.
+While there are fewer than 20 encodings, `recognize` saves pictures whenever
+exactly one face is in view, up to four per run. It does not check whose face it
+is, so make sure it is yours during the first five logins or so.
+
+To compute encodings for pictures that have none, run
+`uv run login-picture encode`. Each encoding is written next to its picture with
+the extension `.cnn-encoded.pickle`.
 
 #### Recognize your face on login
 
-Test the recognizer with `uv run login-picture recognize` and see how it
-performs. It will save the recognized image along with the embedding once your
-face was recognized. You may want to fine tune the `tolerance` parameter in
+From 20 encodings on, `recognize` only saves pictures of a face it recognizes.
+Test it with `uv run login-picture recognize` and see how it performs. You may
+want to fine tune the `tolerance` parameter in
 `src/login_picture/recognize.py`.
 
 Run `recognize-login.sh` on startup. It saves up to four pictures with their
 encodings, at least one second apart, into `~/Pictures/login-capture/`, to be
 used for future recognitions. The window closes after the fourth picture, five
-seconds after the first match, or after 30 seconds without a match. Press `Esc`
-or `q` to close it earlier.
+seconds after the first one, or after 30 seconds without one. Press `Esc` or `q`
+to close it earlier.
 
 The face recognition will run in separate processes, to not slow down the main
 window.

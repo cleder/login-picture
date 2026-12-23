@@ -1,1 +1,1 @@
-"%~dp0.venv\Scripts\login-picture.exe" capture
+"%~dp0.venv\Scripts\login-picture.exe" recognize

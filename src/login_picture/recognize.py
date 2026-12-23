@@ -20,11 +20,14 @@ from login_picture.session import RecognitionSession
 __all__ = [
     "CAMERA_TIMEOUT",
     "DETECTION_METHOD",
+    "ENROLMENT_THRESHOLD",
     "QUIT_KEYS",
     "WARM_UP_FRAMES",
     "capture_and_display",
+    "choose_check",
     "create_window",
     "detect_face",
+    "enrol_face",
     "get_camera_capture",
     "get_face_detector",
     "get_filename",
@@ -40,6 +43,8 @@ __all__ = [
 DETECTION_METHOD = "cnn"
 WARM_UP_FRAMES = 10
 CAMERA_TIMEOUT = 3.0
+# below this many encodings, faces are enrolled instead of recognized
+ENROLMENT_THRESHOLD = 20
 QUIT_KEYS = (27, ord("q"))  # Esc or q
 
 
@@ -183,6 +188,25 @@ def recognize_face(
     return len([m for m in matches if m]), encodings
 
 
+def enrol_face(frame: ndarray) -> tuple[int, list[ndarray]]:
+    """
+    Accept any face, as long as it is the only one in the frame.
+
+    Return 1 for an accepted frame, 0 otherwise, and the encodings.
+    """
+    _, encodings = recognize_face((), frame)
+    return int(len(encodings) == 1), encodings
+
+
+def choose_check(
+    data: tuple[ndarray, ...],
+) -> Callable[[ndarray], tuple[int, list[ndarray]]]:
+    """Enrol until there are enough encodings to recognize a face."""
+    if len(data) < ENROLMENT_THRESHOLD:
+        return enrol_face
+    return partial(recognize_face, data)
+
+
 def get_max_workers() -> int:
     """
     Get the maximum number of workers for the ProcessPoolExecutor.
@@ -251,19 +275,16 @@ def watch_camera(
 
 
 def recognize(camera: int = 0) -> None:
-    """Save pictures of your face once it is recognized."""
+    """Save pictures of your face, enrolling it first if it is not yet known."""
     data = load_encodings(get_image_path())
-    if not data:
-        sys.exit("No encodings found. Run `login-picture capture` and `encode` first.")
+    check = choose_check(data)
     vid, min_size = get_camera_capture(camera=camera)
     if not vid.isOpened():
         sys.exit(f"Camera {camera} could not be opened.")
     try:
         with Pool(processes=get_max_workers()) as pool:
             session = RecognitionSession(
-                start_check=lambda frame: pool.apply_async(
-                    recognize_face, (data, frame)
-                ),
+                start_check=lambda frame: pool.apply_async(check, (frame,)),
                 save=save_image_and_encoding,
                 max_checks=get_max_workers() + 1,
             )

@@ -9,10 +9,12 @@ from login_picture.session import RecognitionSession
 __all__ = [
     "FakeCamera",
     "keys",
+    "test_enrolment_accepts_exactly_one_face",
+    "test_enrols_below_twenty_encodings",
     "test_exits_when_the_camera_cannot_be_opened",
     "test_exits_when_the_camera_stops_delivering",
-    "test_exits_without_encodings",
     "test_quit_keys_close_the_window",
+    "test_recognizes_from_twenty_encodings",
     "watch",
 ]
 
@@ -66,10 +68,29 @@ def test_exits_when_the_camera_stops_delivering(keys, monkeypatch):
         watch(FakeCamera(delivers=False))
 
 
-def test_exits_without_encodings(monkeypatch):
-    monkeypatch.setattr(recognize, "load_encodings", lambda path: ())
-    with pytest.raises(SystemExit, match="No encodings"):
-        recognize.recognize()
+@pytest.mark.parametrize("known", [0, 19])
+def test_enrols_below_twenty_encodings(known):
+    data = (np.zeros(128),) * known
+    assert recognize.choose_check(data) is recognize.enrol_face
+
+
+def test_recognizes_from_twenty_encodings():
+    check = recognize.choose_check((np.zeros(128),) * 20)
+    assert check is not recognize.enrol_face
+
+
+@pytest.mark.parametrize(("faces", "accepted"), [(0, 0), (1, 1), (2, 0)])
+def test_enrolment_accepts_exactly_one_face(monkeypatch, faces, accepted):
+    monkeypatch.setattr(
+        recognize.face_recognition, "face_locations", lambda rgb, model: []
+    )
+    monkeypatch.setattr(
+        recognize.face_recognition,
+        "face_encodings",
+        lambda rgb, boxes, model: [np.zeros(128)] * faces,
+    )
+    matches, encodings = recognize.enrol_face(np.zeros((48, 64, 3), np.uint8))
+    assert (matches, len(encodings)) == (accepted, faces)
 
 
 def test_exits_when_the_camera_cannot_be_opened(monkeypatch):
