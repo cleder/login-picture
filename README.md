@@ -68,6 +68,9 @@ used for future recognitions. The window closes after the fourth picture, five
 seconds after the first one, or after 30 seconds without one. Press `Esc` or `q`
 to close it earlier.
 
+If the camera given with `--camera` is not responding, the nearest other colour
+camera is used instead.
+
 The face recognition will run in separate processes, to not slow down the main
 window.
 

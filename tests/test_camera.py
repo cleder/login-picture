@@ -9,10 +9,16 @@ from login_picture import camera
 
 __all__ = [
     "FakeDevice",
+    "cameras",
+    "open_camera",
     "plug_in",
     "screen",
+    "test_a_requested_greyscale_camera_is_used",
     "test_exits_when_frames_stop",
-    "test_exits_when_it_cannot_be_opened",
+    "test_exits_when_no_camera_responds",
+    "test_falls_back_when_the_camera_does_not_respond",
+    "test_never_falls_back_to_a_greyscale_camera",
+    "test_prefers_the_nearest_higher_number",
     "test_quit_keys_end_the_preview",
     "test_releases_the_device",
     "test_yields_frames_with_any_face_after_warm_up",
@@ -21,8 +27,9 @@ __all__ = [
 
 
 class FakeDevice:
-    def __init__(self, opened=True, delivers=True):
-        self.opened, self.delivers, self.released = opened, delivers, False
+    def __init__(self, opened=True, frames=None, colour=False):
+        self.opened, self.frames, self.colour = opened, frames, colour
+        self.released = False
 
     def isOpened(self):
         return self.opened
@@ -34,9 +41,14 @@ class FakeDevice:
         return 480
 
     def read(self):
-        if not self.delivers:
+        if self.frames == 0:
             return False, None
-        return True, np.zeros((48, 64, 3), np.uint8)
+        if self.frames:
+            self.frames -= 1
+        frame = np.zeros((48, 64, 3), np.uint8)
+        if self.colour:
+            frame[:, :, 2] = 200
+        return True, frame
 
     def release(self):
         self.released = True
@@ -96,14 +108,60 @@ def test_releases_the_device(plug_in):
     assert device.released
 
 
-def test_exits_when_it_cannot_be_opened(plug_in):
-    plug_in(opened=False)
-    with pytest.raises(SystemExit, match="could not be opened"):
+@pytest.fixture
+def cameras(monkeypatch, screen):
+    """Connect several devices by number; all other numbers are absent."""
+
+    def connect(**devices):
+        monkeypatch.setattr(camera, "CAMERA_TIMEOUT", 0.2)
+        absent = FakeDevice(opened=False)
+        monkeypatch.setattr(
+            camera.cv2,
+            "VideoCapture",
+            lambda index: devices.get(f"number_{index}", absent),
+        )
+
+    return connect
+
+
+def open_camera(index, caplog):
+    with camera.Camera(index):
+        return caplog.messages
+
+
+@pytest.mark.parametrize("state", [{"opened": False}, {"frames": 0}])
+def test_falls_back_when_the_camera_does_not_respond(cameras, caplog, state):
+    silent, other = FakeDevice(**state), FakeDevice(colour=True)
+    cameras(number_4=silent, number_0=other)
+    assert open_camera(4, caplog) == ["Camera 4 is not responding, using camera 0"]
+    assert silent.released
+
+
+def test_prefers_the_nearest_higher_number(cameras, caplog):
+    cameras(number_3=FakeDevice(colour=True), number_5=FakeDevice(colour=True))
+    assert open_camera(4, caplog) == ["Camera 4 is not responding, using camera 5"]
+
+
+def test_never_falls_back_to_a_greyscale_camera(cameras, caplog):
+    infrared = FakeDevice()
+    cameras(number_3=infrared, number_0=FakeDevice(colour=True))
+    assert open_camera(4, caplog) == ["Camera 4 is not responding, using camera 0"]
+    assert infrared.released
+
+
+def test_a_requested_greyscale_camera_is_used(cameras, caplog):
+    cameras(number_2=FakeDevice(), number_0=FakeDevice(colour=True))
+    assert open_camera(2, caplog) == []
+
+
+def test_exits_when_no_camera_responds(cameras):
+    cameras(number_0=FakeDevice(frames=0))
+    with pytest.raises(SystemExit, match="no other camera"):
         camera.Camera(7)
 
 
 def test_exits_when_frames_stop(plug_in, monkeypatch):
-    device = plug_in(delivers=False)
+    device = plug_in(frames=1)
     monkeypatch.setattr(camera, "CAMERA_TIMEOUT", 0.2)
     with pytest.raises(SystemExit, match="stopped delivering"):
         ticks(100)
