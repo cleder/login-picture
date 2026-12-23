@@ -52,12 +52,41 @@ While there are fewer than 20 pictures and encodings, `recognize` saves pictures
 whenever exactly one face is in view, up to four per run. It does not check
 whose face it is, so make sure it is yours during the first five logins or so.
 
-To compute encodings for pictures that have none, run
-`uv run login-picture encode`. Each encoding is written next to its picture with
-the extension `.cnn-encoded.pickle`.
-Damaged encodings are rebuilt. A picture without exactly one face gets a
-`.cnn-noface` marker and is not tried again. If there are 20 or more pictures
-but fewer than 20 encodings, `recognize` asks you to run `encode` first.
+#### When do I need to run `encode`?
+
+Normally never. An encoding is the numeric description of the face in a
+picture, which `recognize` compares new frames against. Every picture that
+`recognize` saves gets its encoding at the same time, both during the first
+logins and afterwards.
+
+You only need `encode` for pictures that have no encoding, for example when
+
+- you copied pictures into `~/Pictures/login-capture/` yourself
+- you have pictures from an older version, without encodings
+- encodings were deleted or are damaged
+
+As long as there are at least 20 usable encodings, `recognize` works without
+them; running `encode` only adds them as references. If there are 20 or more
+pictures but fewer than 20 usable encodings, `recognize` stops with
+`Too few encodings. Run login-picture encode first.` It does not fall back to
+accepting any face, because your gallery is no longer new.
+
+```sh
+uv run login-picture encode
+```
+
+This goes through every picture that needs an encoding and prints what it did
+with each one. It can take several seconds per picture. You can stop it with
+Ctrl+C and run it again later; it carries on with the pictures that are left.
+
+Each encoding is written next to its picture with the extension
+`.cnn-encoded.pickle`. Damaged encodings are rebuilt. A picture without exactly
+one face gets a `.cnn-noface` marker and is not tried again; delete the marker
+to have it tried once more.
+
+If `recognize` still reports too few encodings after `encode`, the pictures do
+not show a single face often enough. Move the pictures out of
+`~/Pictures/login-capture/` to start over with a new gallery.
 
 Deleting a picture also removes its encoding from recognition.
 
