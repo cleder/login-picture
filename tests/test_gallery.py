@@ -66,8 +66,16 @@ def test_no_encoding_when_the_picture_cannot_be_saved(gallery, tmp_path, monkeyp
 
 @pytest.mark.parametrize(
     "content",
-    [b"", pickle.dumps(ENCODING)[:40], b"garbage", pickle.dumps("not an encoding")],
-    ids=["empty", "truncated", "garbage", "wrong type"],
+    [
+        b"",
+        pickle.dumps(ENCODING)[:40],
+        b"garbage",
+        pickle.dumps("not an encoding"),
+        pickle.dumps(np.full(128, np.nan)),
+        pickle.dumps(np.full(128, np.inf)),
+        pickle.dumps(np.full(128, "x")),
+    ],
+    ids=["empty", "truncated", "garbage", "wrong type", "nan", "infinite", "text"],
 )
 def test_damaged_encoding_is_skipped_then_rebuilt(gallery, tmp_path, content):
     gallery.add(FRAME, ENCODING)

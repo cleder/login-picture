@@ -1,4 +1,16 @@
 ---
+ci:
+  # these need uv, the project's environment or network access, which
+  # pre-commit.ci lacks; .github/workflows/checks.yml runs them instead
+  skip:
+    - uv-lock
+    - uv-sync
+    - uv-audit
+    - deptry
+    - pyrefly-check
+    - ty
+    - zuban
+    - zmypy
 repos:
   - repo: meta
     hooks:

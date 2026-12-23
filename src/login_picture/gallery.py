@@ -13,6 +13,7 @@ from collections.abc import Callable, Iterator
 from enum import Enum
 
 import cv2
+import numpy as np
 from numpy import ndarray
 
 __all__ = ["ENCODING_SHAPE", "Gallery", "Outcome", "default_path"]
@@ -38,6 +39,16 @@ def default_path() -> pathlib.Path:
 def _read_picture(path: pathlib.Path) -> ndarray | None:
     """Read a picture; OpenCV returns ``None`` for one it cannot open."""
     return cv2.imread(str(path))
+
+
+def _is_encoding(value: object) -> bool:
+    """Whether the value is 128 finite numbers."""
+    return (
+        isinstance(value, np.ndarray)
+        and value.shape == ENCODING_SHAPE
+        and value.dtype.kind == "f"
+        and bool(np.isfinite(value).all())
+    )
 
 
 class Gallery:
@@ -128,7 +139,7 @@ class Gallery:
         except Exception as error:  # noqa: BLE001  damaged pickles raise many errors
             logger.warning("Skipping damaged encoding %s: %s", path, error)
             return None
-        if getattr(encoding, "shape", None) != ENCODING_SHAPE:
+        if not _is_encoding(encoding):
             logger.warning("Skipping damaged encoding %s: not an encoding", path)
             return None
         return encoding
