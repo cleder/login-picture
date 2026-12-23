@@ -13,7 +13,7 @@ dependencies = [
     "face-recognition-models>=0.3.0",
     "numpy>=2.5.2",
     "opencv-contrib-python>=5.0.0.93",
-    "setuptools<81",  # face_recognition_models needs pkg_resources
+    "setuptools<85",  # face_recognition_models needs pkg_resources
     "typer>=0.27.1",
 ]
 
