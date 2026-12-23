@@ -10,6 +10,7 @@ from login_picture.pose import Box, face_angle
 
 __all__ = [
     "DETECTION_METHOD",
+    "LIVE_DETECTION_SIDE",
     "TOLERANCE",
     "CheckResult",
     "check_enrolment",
@@ -22,6 +23,9 @@ DETECTION_METHOD = "cnn"
 # Largest distance between two encodings of the same face.
 # Lower is more strict. 0.6 is typical best performance.
 TOLERANCE = 0.4
+# Live frames are shrunk to this shorter side to find faces, a quarter of 720p.
+# Detection with the CNN takes seconds on the full picture.
+LIVE_DETECTION_SIDE = 180
 
 
 class CheckResult(NamedTuple):
@@ -52,7 +56,7 @@ def check_owner(known: tuple[ndarray, ...], frame: ndarray) -> CheckResult:
     rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
     faces = [
         (_distance(known, encoding), box, encoding)
-        for box, encoding in zip(*_encode(rgb), strict=True)
+        for box, encoding in zip(*_encode_live(rgb), strict=True)
     ]
     distance, box, encoding = min(
         faces, key=lambda item: item[0], default=(float("inf"), None, None)
@@ -64,7 +68,7 @@ def check_owner(known: tuple[ndarray, ...], frame: ndarray) -> CheckResult:
 
 def check_enrolment(frame: ndarray) -> CheckResult:
     """Accept any face, as long as it is the only one in the frame."""
-    encodings = encode_faces(frame)
+    encodings = _encode_live(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))[1]
     if len(encodings) != 1:
         return CheckResult(matched=False)
     return CheckResult(matched=True, encoding=encodings[0])
@@ -73,7 +77,34 @@ def check_enrolment(frame: ndarray) -> CheckResult:
 def _encode(rgb: ndarray) -> tuple[list[Box], list[ndarray]]:
     """Return where the faces are and their encodings."""
     boxes = locate_faces(rgb)
-    return boxes, face_recognition.face_encodings(rgb, boxes, model="large")
+    return boxes, _describe(rgb, boxes)
+
+
+def _encode_live(rgb: ndarray) -> tuple[list[Box], list[ndarray]]:
+    """Like :func:`_encode`, but find the faces in a smaller copy of the frame."""
+    boxes = _locate_in_smaller(rgb)
+    return boxes, _describe(rgb, boxes)
+
+
+def _locate_in_smaller(rgb: ndarray) -> list[Box]:
+    """Find faces in a shrunken copy and return them in the frame's coordinates."""
+    height, width = rgb.shape[:2]
+    scale = min(LIVE_DETECTION_SIDE / min(height, width), 1.0)
+    small = cv2.resize(rgb, (round(width * scale), round(height * scale)))
+    return [
+        (
+            round(top / scale),
+            min(round(right / scale), width),
+            min(round(bottom / scale), height),
+            round(left / scale),
+        )
+        for top, right, bottom, left in locate_faces(small)
+    ]
+
+
+def _describe(rgb: ndarray, boxes: list[Box]) -> list[ndarray]:
+    """Return the encoding of the face in each box."""
+    return face_recognition.face_encodings(rgb, boxes, model="large")
 
 
 def _distance(known: tuple[ndarray, ...], encoding: ndarray) -> float:
