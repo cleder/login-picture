@@ -1,73 +1,50 @@
-"""The camera loop around a recognition session."""
+"""Choosing a check, and wiring camera, gallery and session together."""
+
+import multiprocessing
 
 import numpy as np
 import pytest
 
 from login_picture import recognize
-from login_picture.session import RecognitionSession
+from login_picture.check import CheckResult
 
 __all__ = [
+    "FRAME",
     "FakeCamera",
-    "keys",
+    "always_match",
     "test_enrols_a_new_gallery",
     "test_exits_when_encodings_are_missing",
-    "test_exits_when_the_camera_cannot_be_opened",
-    "test_exits_when_the_camera_stops_delivering",
-    "test_frames_with_any_face_are_checked",
     "test_never_enrols_when_there_are_already_many_captures",
-    "test_quit_keys_close_the_window",
     "test_recognizes_from_twenty_encodings",
-    "watch",
+    "test_saves_matches_and_releases_camera_and_workers",
 ]
+
+FRAME = np.zeros((48, 64, 3), np.uint8)
 
 
 class FakeCamera:
-    def __init__(self, opened=True, delivers=True):
-        self.opened, self.delivers, self.released = opened, delivers, False
+    """Shows a face until the test is over."""
 
-    def isOpened(self):
-        return self.opened
+    def __init__(self, index):
+        self.released = False
+        cameras.append(self)
 
-    def read(self):
-        if not self.delivers:
-            return False, None
-        return True, np.zeros((48, 64, 3), np.uint8)
+    def __enter__(self):
+        return self
 
-    def release(self):
+    def __exit__(self, *error):
         self.released = True
 
-
-@pytest.fixture
-def keys(monkeypatch):
-    pressed = []
-    monkeypatch.setattr(recognize.cv2, "imshow", lambda *args: None)
-    monkeypatch.setattr(recognize.cv2, "destroyAllWindows", lambda: None)
-    monkeypatch.setattr(
-        recognize.cv2, "waitKey", lambda delay: pressed.pop(0) if pressed else -1
-    )
-    return pressed
+    def faces(self):
+        while True:
+            yield FRAME
 
 
-def watch(camera):
-    session = RecognitionSession(
-        start_check=lambda frame: pytest.fail("no face, so no check"),
-        save=lambda frame, encoding: pytest.fail("nothing to save"),
-        max_checks=1,
-    )
-    recognize.watch_camera(camera, "window", lambda gray: np.empty((0, 4)), session)
+cameras: list[FakeCamera] = []
 
 
-@pytest.mark.parametrize("key", [27, ord("q")])
-def test_quit_keys_close_the_window(keys, key):
-    keys.extend([-1, key])
-    watch(FakeCamera())
-    assert keys == []
-
-
-def test_exits_when_the_camera_stops_delivering(keys, monkeypatch):
-    monkeypatch.setattr(recognize, "CAMERA_TIMEOUT", 0.2)
-    with pytest.raises(SystemExit, match="stopped delivering"):
-        watch(FakeCamera(delivers=False))
+def always_match(frame):
+    return CheckResult(matched=True, encoding=np.zeros(128))
 
 
 @pytest.mark.parametrize(("known", "captures"), [(0, 0), (19, 19), (0, 19)])
@@ -94,20 +71,13 @@ def test_exits_when_encodings_are_missing(monkeypatch, tmp_path):
         recognize.recognize()
 
 
-def test_exits_when_the_camera_cannot_be_opened(monkeypatch, tmp_path):
+def test_saves_matches_and_releases_camera_and_workers(monkeypatch, tmp_path):
+    cameras.clear()
     monkeypatch.setattr(recognize, "default_path", lambda: tmp_path)
-    monkeypatch.setattr(
-        recognize, "get_camera_capture", lambda camera: (FakeCamera(opened=False), 1)
-    )
-    with pytest.raises(SystemExit, match="could not be opened"):
-        recognize.recognize(camera=7)
-
-
-@pytest.mark.parametrize(
-    ("faces", "worth_checking"), [(0, False), (1, True), (2, True)]
-)
-def test_frames_with_any_face_are_checked(faces, worth_checking):
-    boxes = [(1, 20, 10, 10)] * faces
-    frame = np.zeros((48, 64, 3), np.uint8)
-    detected, _ = recognize.detect_face(frame, lambda gray: np.array(boxes))
-    assert detected is worth_checking
+    monkeypatch.setattr(recognize, "Camera", FakeCamera)
+    monkeypatch.setattr(recognize, "choose_check", lambda *args: always_match)
+    monkeypatch.setattr("login_picture.session.MAX_CAPTURES", 1)
+    recognize.recognize()
+    assert len(list(tmp_path.glob("*.jpg"))) == 1
+    assert cameras[0].released
+    assert multiprocessing.active_children() == []
