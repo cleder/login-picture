@@ -42,13 +42,18 @@ sudo apt-get install build-essential cmake libopenblas-dev liblapack-dev libx11-
 
 #### Enrolment
 
-While there are fewer than 20 encodings, `recognize` saves pictures whenever
-exactly one face is in view, up to four per run. It does not check whose face it
-is, so make sure it is yours during the first five logins or so.
+While there are fewer than 20 pictures and encodings, `recognize` saves pictures
+whenever exactly one face is in view, up to four per run. It does not check
+whose face it is, so make sure it is yours during the first five logins or so.
 
 To compute encodings for pictures that have none, run
 `uv run login-picture encode`. Each encoding is written next to its picture with
 the extension `.cnn-encoded.pickle`.
+Damaged encodings are rebuilt. A picture without exactly one face gets a
+`.cnn-noface` marker and is not tried again. If there are 20 or more pictures
+but fewer than 20 encodings, `recognize` asks you to run `encode` first.
+
+Deleting a picture also removes its encoding from recognition.
 
 #### Recognize your face on login
 

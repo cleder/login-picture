@@ -4,6 +4,10 @@ Takes pictures of the person at the keyboard on login and recognizes its owner.
 
 ## Language
 
+**Gallery**:
+The owner's stored captures and their encodings.
+_Avoid_: Store, image folder, login-capture
+
 **Recognition session**:
 One run of looking for the owner's face, from opening the camera until it has
 enough matching pictures or gives up.

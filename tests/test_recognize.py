@@ -10,9 +10,11 @@ __all__ = [
     "FakeCamera",
     "keys",
     "test_enrolment_accepts_exactly_one_face",
-    "test_enrols_below_twenty_encodings",
+    "test_enrols_a_new_gallery",
+    "test_exits_when_encodings_are_missing",
     "test_exits_when_the_camera_cannot_be_opened",
     "test_exits_when_the_camera_stops_delivering",
+    "test_never_enrols_when_there_are_already_many_captures",
     "test_quit_keys_close_the_window",
     "test_recognizes_from_twenty_encodings",
     "watch",
@@ -68,15 +70,28 @@ def test_exits_when_the_camera_stops_delivering(keys, monkeypatch):
         watch(FakeCamera(delivers=False))
 
 
-@pytest.mark.parametrize("known", [0, 19])
-def test_enrols_below_twenty_encodings(known):
+@pytest.mark.parametrize(("known", "captures"), [(0, 0), (19, 19), (0, 19)])
+def test_enrols_a_new_gallery(known, captures):
     data = (np.zeros(128),) * known
-    assert recognize.choose_check(data) is recognize.enrol_face
+    assert recognize.choose_check(data, captures) is recognize.enrol_face
 
 
-def test_recognizes_from_twenty_encodings():
-    check = recognize.choose_check((np.zeros(128),) * 20)
-    assert check is not recognize.enrol_face
+@pytest.mark.parametrize("captures", [20, 3000])
+def test_recognizes_from_twenty_encodings(captures):
+    check = recognize.choose_check((np.zeros(128),) * 20, captures)
+    assert check not in (None, recognize.enrol_face)
+
+
+def test_never_enrols_when_there_are_already_many_captures():
+    assert recognize.choose_check((np.zeros(128),) * 19, 20) is None
+
+
+def test_exits_when_encodings_are_missing(monkeypatch, tmp_path):
+    for number in range(20):
+        (tmp_path / f"{number}.jpg").touch()
+    monkeypatch.setattr(recognize, "default_path", lambda: tmp_path)
+    with pytest.raises(SystemExit, match="encode"):
+        recognize.recognize()
 
 
 @pytest.mark.parametrize(("faces", "accepted"), [(0, 0), (1, 1), (2, 0)])
@@ -93,8 +108,8 @@ def test_enrolment_accepts_exactly_one_face(monkeypatch, faces, accepted):
     assert (matches, len(encodings)) == (accepted, faces)
 
 
-def test_exits_when_the_camera_cannot_be_opened(monkeypatch):
-    monkeypatch.setattr(recognize, "load_encodings", lambda path: ("known",))
+def test_exits_when_the_camera_cannot_be_opened(monkeypatch, tmp_path):
+    monkeypatch.setattr(recognize, "default_path", lambda: tmp_path)
     monkeypatch.setattr(
         recognize, "get_camera_capture", lambda camera: (FakeCamera(opened=False), 1)
     )

@@ -1,9 +1,6 @@
 """Recognize my face."""
 
-import datetime
-import getpass
 import pathlib
-import pickle
 import sys
 import time
 from collections.abc import Callable
@@ -15,6 +12,7 @@ import cv2
 import face_recognition
 from numpy import ndarray
 
+from login_picture.gallery import Gallery, default_path
 from login_picture.session import RecognitionSession
 
 __all__ = [
@@ -27,16 +25,13 @@ __all__ = [
     "choose_check",
     "create_window",
     "detect_face",
+    "encode_faces",
     "enrol_face",
     "get_camera_capture",
     "get_face_detector",
-    "get_filename",
-    "get_image_path",
     "get_max_workers",
-    "load_encodings",
     "recognize",
     "recognize_face",
-    "save_image_and_encoding",
     "watch_camera",
 ]
 
@@ -46,41 +41,6 @@ CAMERA_TIMEOUT = 3.0
 # below this many encodings, faces are enrolled instead of recognized
 ENROLMENT_THRESHOLD = 20
 QUIT_KEYS = (27, ord("q"))  # Esc or q
-
-
-def get_image_path() -> pathlib.Path:
-    """
-    Get the path of the directory where the images are stored.
-
-    Default: ``~/Pictures/login-capture/``.
-    """
-    return pathlib.Path.home() / "Pictures" / "login-capture"
-
-
-def load_encodings(path: pathlib.Path) -> tuple[ndarray, ...]:
-    """Load pickle files containing face encodings."""
-    encodings = []
-    for encoding in path.glob(f"*.jpg.{DETECTION_METHOD}-encoded.pickle"):
-        with open(encoding, "rb") as f:
-            try:
-                encodings.append(pickle.load(f))
-            except EOFError as e:
-                print(f"Error loading {encoding}: {e}")
-                continue
-    return tuple(encodings)
-
-
-def get_filename() -> str:
-    """
-    Create a filename based on the username and current date and time.
-
-    The file will be stored in the home directory `~/Pictures/login-capture/`.
-    """
-    username = getpass.getuser()
-    now = datetime.datetime.now().strftime("%Y-%m-%d-%H-%M-%S-%f")
-    path = get_image_path()
-    path.mkdir(parents=True, exist_ok=True)
-    return str(path / f"{username}-{now}.jpg")
 
 
 def create_window() -> str:
@@ -162,6 +122,13 @@ def detect_face(
     return detected, flipped
 
 
+def encode_faces(frame: ndarray) -> list[ndarray]:
+    """Return one encoding for each face in the frame."""
+    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+    boxes = face_recognition.face_locations(rgb, model=DETECTION_METHOD)
+    return face_recognition.face_encodings(rgb, boxes, model="large")
+
+
 def recognize_face(
     data: tuple[ndarray, ...],
     frame: ndarray,
@@ -171,9 +138,7 @@ def recognize_face(
 
     Return the number of matches and the encodings.
     """
-    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-    boxes = face_recognition.face_locations(rgb, model=DETECTION_METHOD)
-    encodings = face_recognition.face_encodings(rgb, boxes, model="large")
+    encodings = encode_faces(frame)
     # loop over the facial embeddings
     matches = []
     for encoding in encodings:
@@ -199,12 +164,20 @@ def enrol_face(frame: ndarray) -> tuple[int, list[ndarray]]:
 
 
 def choose_check(
-    data: tuple[ndarray, ...],
-) -> Callable[[ndarray], tuple[int, list[ndarray]]]:
-    """Enrol until there are enough encodings to recognize a face."""
-    if len(data) < ENROLMENT_THRESHOLD:
+    known: tuple[ndarray, ...],
+    capture_count: int,
+) -> Callable[[ndarray], tuple[int, list[ndarray]]] | None:
+    """
+    Choose between recognition and enrolment.
+
+    Enrolment accepts any face, so it is only for a new gallery: ``None`` means
+    there are plenty of captures but too few encodings to do either safely.
+    """
+    if len(known) >= ENROLMENT_THRESHOLD:
+        return partial(recognize_face, known)
+    if capture_count < ENROLMENT_THRESHOLD:
         return enrol_face
-    return partial(recognize_face, data)
+    return None
 
 
 def get_max_workers() -> int:
@@ -215,16 +188,6 @@ def get_max_workers() -> int:
     The upper limit is 32 workers.
     """
     return min(max((cpu_count() // 2) - 1, 1), 32)
-
-
-def save_image_and_encoding(frame: ndarray, encodings: list[ndarray]) -> None:
-    """Save an image and its encoding to disk."""
-    filename = get_filename()
-    cv2.imwrite(filename, frame, [cv2.IMWRITE_JPEG_QUALITY, 100])
-    # Write the encoding only when exactly one face was detected
-    if len(encodings) == 1:
-        with open(f"{filename}.{DETECTION_METHOD}-encoded.pickle", "wb") as encoded:
-            pickle.dump(encodings[0], encoded)
 
 
 def capture_and_display(
@@ -276,8 +239,10 @@ def watch_camera(
 
 def recognize(camera: int = 0) -> None:
     """Save pictures of your face, enrolling it first if it is not yet known."""
-    data = load_encodings(get_image_path())
-    check = choose_check(data)
+    gallery = Gallery(default_path(), DETECTION_METHOD)
+    check = choose_check(gallery.known_encodings(), gallery.capture_count())
+    if check is None:
+        sys.exit("Too few encodings. Run `login-picture encode` first.")
     vid, min_size = get_camera_capture(camera=camera)
     if not vid.isOpened():
         sys.exit(f"Camera {camera} could not be opened.")
@@ -285,7 +250,7 @@ def recognize(camera: int = 0) -> None:
         with Pool(processes=get_max_workers()) as pool:
             session = RecognitionSession(
                 start_check=lambda frame: pool.apply_async(check, (frame,)),
-                save=save_image_and_encoding,
+                save=gallery.add,
                 max_checks=get_max_workers() + 1,
             )
             watch_camera(vid, create_window(), get_face_detector(min_size), session)
