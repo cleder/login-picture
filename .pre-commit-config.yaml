@@ -234,6 +234,8 @@ repos:
     hooks:
       - id: shfmt
         description: Shell source code formatter (prebuilt upstream executable)
+        # bashate wants indents in multiples of four spaces, not tabs
+        args: [--write, --indent=4]
   - repo: https://github.com/python-jsonschema/check-jsonschema
     rev: 0.40.0
     hooks:

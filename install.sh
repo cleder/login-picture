@@ -7,7 +7,9 @@ uv sync
 
 script=~/recognize-login.sh
 # macOS opens a .command file as a login item, but not a .sh file
-[[ "$(uname)" == Darwin ]] && script=~/recognize-login.command
+if [[ "$(uname)" == Darwin ]]; then
+    script=~/recognize-login.command
+fi
 
 echo '#!/usr/bin/env bash' >"$script"
 echo "\"$PWD/.venv/bin/login-picture\" recognize" >>"$script"
