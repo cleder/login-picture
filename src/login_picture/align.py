@@ -3,6 +3,7 @@
 import pathlib
 import sys
 from collections.abc import Callable
+from typing import Any
 
 import cv2
 import dlib
@@ -12,6 +13,7 @@ from numpy import ndarray
 from login_picture.background import Background, background_changer
 from login_picture.check import DETECTION_METHOD, locate_faces
 from login_picture.gallery import Gallery, default_path
+from login_picture.pose import face_angle
 
 __all__ = ["PADDING", "SIZE", "align", "align_captures", "default_output"]
 
@@ -20,26 +22,35 @@ SIZE = 1024
 PADDING = 0.5
 
 
-def default_output(background: Background = Background.KEEP) -> pathlib.Path:
+def default_output(
+    background: Background = Background.KEEP, max_angle: float | None = None
+) -> pathlib.Path:
     """
     Next to the gallery, so that aligned pictures are not taken for captures.
 
-    Each treatment of the background has its own directory, because pictures
-    that already exist are not written again.
+    Each combination of options has its own directory, because pictures that
+    already exist are not written again.
     """
     suffix = "" if background is Background.KEEP else f"-{background}"
+    if max_angle is not None:
+        suffix += f"-angle{max_angle}"
     return default_path().with_name(f"login-capture-aligned{suffix}")
 
 
 def align(
     output: pathlib.Path | None = None,
     background: Background = Background.KEEP,
+    max_angle: float | None = None,
 ) -> None:
-    """Write an aligned copy of every capture that does not have one yet."""
-    target = output or default_output(background)
-    _claim_output(target, background)
+    """
+    Write an aligned copy of every capture that does not have one yet.
+
+    ``max_angle`` leaves out faces that look further away from the camera.
+    """
+    target = output or default_output(background, max_angle)
+    _claim_output(target, background, max_angle)
     gallery = Gallery(default_path(), DETECTION_METHOD)
-    cut, change = _face_cutter(), background_changer(background)
+    cut, change = _face_cutter(max_angle), background_changer(background)
     align_captures(
         gallery.captures(),
         target,
@@ -47,22 +58,27 @@ def align(
     )
 
 
-def _claim_output(output: pathlib.Path, background: Background) -> None:
+def _claim_output(
+    output: pathlib.Path, background: Background, max_angle: float | None = None
+) -> None:
     """
-    Record the treatment of the background, and refuse to mix two of them.
+    Record the options of the pictures, and refuse to mix different ones.
 
     Pictures that exist are skipped, so a mix would leave the old ones in place.
     """
+    options = str(background)
+    if max_angle is not None:
+        options += f" --max-angle {max_angle}"
     record = output / ".background"
     if record.exists():
         used = record.read_text().strip()
     else:
-        # pictures without a record were written with the background kept
-        used = Background.KEEP if any(output.glob("*.jpg")) else background
-    if used != background:
+        # pictures without a record were written with the default options
+        used = Background.KEEP if any(output.glob("*.jpg")) else options
+    if used != options:
         sys.exit(f"{output} holds pictures made with --background {used}.")
     output.mkdir(parents=True, exist_ok=True)
-    record.write_text(f"{background}\n")
+    record.write_text(f"{options}\n")
 
 
 def align_captures(
@@ -102,7 +118,9 @@ def _write(target: pathlib.Path, picture: ndarray) -> None:
     partial_file.replace(target)
 
 
-def _face_cutter() -> Callable[[pathlib.Path], list[ndarray]]:
+def _face_cutter(
+    max_angle: float | None = None,
+) -> Callable[[pathlib.Path], list[ndarray]]:
     """
     Return a function that cuts the upright, centred faces out of a picture.
 
@@ -120,6 +138,10 @@ def _face_cutter() -> Callable[[pathlib.Path], list[ndarray]]:
             for top, right, bottom, left in locate_faces(picture)
         ]
 
+    def wanted(picture: ndarray, face: Any) -> bool:
+        box = (face.top(), face.right(), face.bottom(), face.left())
+        return max_angle is None or face_angle(picture, box) <= max_angle
+
     def cut(path: pathlib.Path) -> list[ndarray]:
         picture = dlib.load_rgb_image(str(path))  # type: ignore
         return [
@@ -130,6 +152,7 @@ def _face_cutter() -> Callable[[pathlib.Path], list[ndarray]]:
                 cv2.COLOR_RGB2BGR,
             )
             for face in find(picture)
+            if wanted(picture, face)
         ]
 
     return cut

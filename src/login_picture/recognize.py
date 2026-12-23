@@ -16,6 +16,7 @@ from login_picture.check import (
     check_owner,
 )
 from login_picture.gallery import Gallery, default_path
+from login_picture.pose import is_facing
 from login_picture.session import RecognitionSession
 
 __all__ = [
@@ -68,7 +69,12 @@ def recognize(camera: int = 0) -> None:
             save=gallery.add,
             max_checks=get_max_workers() + 1,
         )
-        for face in device.faces():
-            session.advance(face)
-            if session.finished:
-                break
+        # enrolment takes any angle, so the preview does not ask for one
+        facing = None if check is check_enrolment else is_facing
+        try:
+            for face in device.faces(facing):
+                session.advance(face)
+                if session.finished:
+                    break
+        finally:
+            session.close()

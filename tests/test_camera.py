@@ -13,10 +13,12 @@ __all__ = [
     "open_camera",
     "plug_in",
     "screen",
+    "test_a_failing_judge_does_not_end_the_preview",
     "test_a_requested_greyscale_camera_is_used",
     "test_exits_when_frames_stop",
     "test_exits_when_no_camera_responds",
     "test_falls_back_when_the_camera_does_not_respond",
+    "test_judges_the_face_where_it_is_in_the_unmirrored_frame",
     "test_never_falls_back_to_a_greyscale_camera",
     "test_prefers_the_nearest_higher_number",
     "test_quit_keys_end_the_preview",
@@ -166,3 +168,31 @@ def test_exits_when_frames_stop(plug_in, monkeypatch):
     with pytest.raises(SystemExit, match="stopped delivering"):
         ticks(100)
     assert device.released
+
+
+@pytest.mark.parametrize("facing", [True, False])
+def test_judges_the_face_where_it_is_in_the_unmirrored_frame(plug_in, facing):
+    plug_in(faces=1)
+    boxes = []
+
+    def judge(frame, box):
+        boxes.append((frame.shape[1], box))
+        return facing
+
+    with camera.Camera() as cam:
+        list(islice(cam.faces(judge), camera.WARM_UP_FRAMES + 1))
+    width, (top, right, bottom, left) = boxes[-1]
+    assert (right, left) == (width - 1, width - 11)
+    assert (top, bottom) == (20, 30)
+
+
+def test_a_failing_judge_does_not_end_the_preview(plug_in, caplog):
+    plug_in(faces=1)
+
+    def judge(frame, box):
+        raise RuntimeError("dlib")
+
+    with camera.Camera() as cam:
+        ticks_seen = list(islice(cam.faces(judge), camera.WARM_UP_FRAMES + 3))
+    assert ticks_seen[-1] is not None
+    assert caplog.text.count("Cannot tell") == 1
