@@ -1,4 +1,1 @@
-python.exe -m venv venv
-.\venv\Scripts\activate
-pip install cmake
-pip install opencv-python
+uv sync

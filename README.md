@@ -1,81 +1,108 @@
- python script that takes a picture from you webcam when it detects or recognizes a face.
+# Login Picture
+
+python script that takes a picture from you webcam when it detects or recognizes
+a face.
 ![Timelapse](https://raw.githubusercontent.com/cleder/login-picture/main/timelapse.gif)
 
-# Installation
+## Installation
 
-## Linux
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) first.
+The dependencies are declared in `pyproject.toml`.
 
-Execute the installation script with `./install.sh`.
-This will create a virtual environment and install the requirements.
-It will also create an executable bash script `capture-login.sh` in your home directory.
-You can run this as a [startup script](https://www.howtogeek.com/686952/how-to-manage-startup-programs-on-ubuntu-linux/) to take your photo whenever you login.
+### Linux
 
-## Windows
+Execute the installation script with `./install.sh`. This will run `uv sync` and
+create the executable bash script `recognize-login.sh` in your home directory.
+You can run it as a
+[startup script](https://www.howtogeek.com/686952/how-to-manage-startup-programs-on-ubuntu-linux/)
+to take your photo whenever you login.
 
-Install Python (3.10) from the Windows store.
-Open Power Shell and run `pip install opencv-python`
-Create a shortcut on your Desktop, enter `python.exe C:\path\to\directory\detcap.py` as the command to run.
-You can run this shortcut [on startup](https://superuser.com/questions/954950/run-a-script-on-start-up-on-windows-10) to take a photo when you login.
+### Windows
 
+Run `install.cmd`, then create a shortcut to `takepicture.cmd` on your Desktop.
+You can run this shortcut
+[on startup](https://superuser.com/questions/954950/run-a-script-on-start-up-on-windows-10)
+to take a photo when you login.
 
-# Face detection
+### Commands
 
-The script `capture-login.sh` will terminate and write a picture of you into the directory `~/Pictures/login-capture` once it detected
-a face looking into the webcam.
+- `login-picture recognize`: save pictures of your face
+- `login-picture encode`: compute the missing face encodings
 
-# Run from commandline
-Activate the virtualenv with `source venv/bin/activate`.
-Run the script with `python detcap.py`.
-This will open a fullscreen window and take a picture when a face is detected. The picture will be stored in `~/Pictures/login-capture/` with the username and current date and time as the name.
+Prefix them with `uv run`, for example `uv run login-picture recognize`. Use
+`--camera` to select another camera.
 
-# Face recognition
+### Face recognition
 
-## Required libraries for ubuntu
+#### Required libraries for ubuntu
 
-`sudo apt-get install build-essential cmake libopenblas-dev liblapack-dev libx11-dev libgtk-3-dev`
-
-## Training
-
-Once you have captured a decent amount of pictures you can compute face embedding vectors for your images with `python encode_images.py`.
-This will write an encoding file next to the original captured image of yor face with the extension `.cnn-encoded.pickle`.
-No embeddings will be written for pictures where more than one face was detected.
-
-## Recognize your face on login
-
-Test the recognizer with `python recognize_me.py` and see how it performs.
-It will save the recognized image along with the embedding once your face was recognized.
-You may want to fine tune the `tolerance` parameter in `recognize_me.py`.
-
-Run `recognize-login.sh` on startup, the window will close once your face has been recognized.
-The picture will be stored with its encoding in `~/Pictures/login-capture/` and will be used for future recognitions.
-
-
-# Background
-
-I used [howdy](https://github.com/boltgolt/howdy) to have a facial recognition login.
-With this tool you can capture a picture on every login which can be used to train the howdy models.
-It may also be fun to [create a video how you look over time](https://www.youtube.com/watch?v=wAIZ36GI4p8)
-
-## Create time lapse of your pictures
-
-I used [Face-Alignment](https://github.com/SajjadAemmi/Face-Alignment) as a preprocessor.
-
-###  Animated GIF with imagemagic
-The images were resized and converted to gray-scale with the `convert` command of imagemagick:
+```sh
+sudo apt-get install build-essential cmake libopenblas-dev liblapack-dev libx11-dev libgtk-3-dev
 ```
+
+#### Enrolment
+
+While there are fewer than 20 pictures and encodings, `recognize` saves pictures
+whenever exactly one face is in view, up to four per run. It does not check
+whose face it is, so make sure it is yours during the first five logins or so.
+
+To compute encodings for pictures that have none, run
+`uv run login-picture encode`. Each encoding is written next to its picture with
+the extension `.cnn-encoded.pickle`.
+Damaged encodings are rebuilt. A picture without exactly one face gets a
+`.cnn-noface` marker and is not tried again. If there are 20 or more pictures
+but fewer than 20 encodings, `recognize` asks you to run `encode` first.
+
+Deleting a picture also removes its encoding from recognition.
+
+#### Recognize your face on login
+
+From 20 encodings on, `recognize` only saves pictures of a face it recognizes.
+Test it with `uv run login-picture recognize` and see how it performs. You may
+want to fine tune the `tolerance` parameter in
+`src/login_picture/check.py`.
+
+Run `recognize-login.sh` on startup. It saves up to four pictures with their
+encodings, at least one second apart, into `~/Pictures/login-capture/`, to be
+used for future recognitions. The window closes after the fourth picture, five
+seconds after the first one, or after 30 seconds without one. Press `Esc` or `q`
+to close it earlier.
+
+The face recognition will run in separate processes, to not slow down the main
+window.
+
+### Background
+
+I used [howdy](https://github.com/boltgolt/howdy) to have a facial recognition
+login. With this tool you can capture a picture on every login which can be used
+to train the howdy models. It may also be fun to
+[create a video how you look over time](https://www.youtube.com/watch?v=wAIZ36GI4p8)
+
+#### Create time lapse of your pictures
+
+I used [Face-Alignment](https://github.com/SajjadAemmi/Face-Alignment) as a
+preprocessor.
+
+##### Animated GIF with imagemagic
+
+The images were resized and converted to gray-scale with the `convert` command
+of imagemagick:
+
+```text
 find /path/to/input/ -iname '*.jpg' -exec convert \{} -verbose -colorspace Gray -set filename:base "%[basename]" -resize 256\> "/path/to/output/%[filename:base].jpg" \;
 ```
 
-Afterwards you can create an animated GIF in the `/path/to/output/` directory with:
-```
+Afterwards you can create an animated GIF in the `/path/to/output/` directory
+with:
+
+```text
  convert -delay 15 -loop 0 *.jpg timelapse.gif
 ```
 
-### Video with ffmpeg
+##### Video with ffmpeg
+
 Alternatively you can create a video with ffmpeg:
 
-```
+```text
 ffmpeg -framerate 5 -pattern_type glob -i '*.jpg' -c:v libx264 -r 30 -vf format=gray,scale=256:256 output.mp4
 ```
-
-ffmpeg -framerate 5 -pattern_type glob -i 'me/*.jpg' -c:v libx264 -r 30 -vf format=gray,scale=256:256,normalize=blackpt=black:whitept=white:smoothing=20:independence=0.5 output.mp4
