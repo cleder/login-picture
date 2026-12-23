@@ -10,9 +10,12 @@ from numpy import ndarray
 
 from login_picture.check import DETECTION_METHOD
 from login_picture.gallery import Gallery, default_path
-from login_picture.vendor.ffhq_alignment import image_align
 
-__all__ = ["align", "align_captures", "default_output"]
+__all__ = ["PADDING", "SIZE", "align", "align_captures", "default_output"]
+
+SIZE = 1024
+# room around the face, as a fraction of its size on each side
+PADDING = 0.5
 
 
 def default_output() -> pathlib.Path:
@@ -23,32 +26,31 @@ def default_output() -> pathlib.Path:
 def align(output: pathlib.Path | None = None) -> None:
     """Write an aligned copy of every capture that does not have one yet."""
     gallery = Gallery(default_path(), DETECTION_METHOD)
-    align_captures(gallery.captures(), output or default_output(), _find_landmarks())
+    align_captures(gallery.captures(), output or default_output(), _face_cutter())
 
 
 def align_captures(
     captures: list[pathlib.Path],
     output: pathlib.Path,
-    find_landmarks: Callable[[pathlib.Path], list[list[tuple[int, int]]]],
+    cut_faces: Callable[[pathlib.Path], list[ndarray]],
 ) -> None:
-    """Align each face of each capture into ``<capture>-<face>.jpg``."""
+    """Write each face of each capture to ``<capture>-<face>.jpg``."""
     output.mkdir(parents=True, exist_ok=True)
     for capture in captures:
         if not (output / f"{capture.stem}-0.jpg").exists():
-            _align_faces(capture, output, find_landmarks)
+            _align_faces(capture, output, cut_faces)
 
 
 def _align_faces(
     capture: pathlib.Path,
     output: pathlib.Path,
-    find_landmarks: Callable[[pathlib.Path], list[list[tuple[int, int]]]],
+    cut_faces: Callable[[pathlib.Path], list[ndarray]],
 ) -> None:
     try:
-        faces = find_landmarks(capture)
+        faces = cut_faces(capture)
         # the first face is written last: its presence marks the capture as done
-        for number, landmarks in reversed(list(enumerate(faces))):
-            target = output / f"{capture.stem}-{number}.jpg"
-            _write(target, image_align(str(capture), landmarks))
+        for number, face in reversed(list(enumerate(faces))):
+            _write(output / f"{capture.stem}-{number}.jpg", face)
     except Exception as error:  # noqa: BLE001  one bad picture must not stop the rest
         print(f"{capture}: {error}")
         return
@@ -64,18 +66,27 @@ def _write(target: pathlib.Path, picture: ndarray) -> None:
     partial_file.replace(target)
 
 
-def _find_landmarks() -> Callable[[pathlib.Path], list[list[tuple[int, int]]]]:
-    """Return a function that finds the 68 landmarks of every face in a picture."""
+def _face_cutter() -> Callable[[pathlib.Path], list[ndarray]]:
+    """
+    Return a function that cuts the upright, centred faces out of a picture.
+
+    This is the alignment dlib applies before it computes an encoding.
+    """
     detector = dlib.get_frontal_face_detector()  # type: ignore
     predictor = dlib.shape_predictor(  # type: ignore
         face_recognition_models.pose_predictor_model_location()
     )
 
-    def find(path: pathlib.Path) -> list[list[tuple[int, int]]]:
+    def cut(path: pathlib.Path) -> list[ndarray]:
         picture = dlib.load_rgb_image(str(path))  # type: ignore
         return [
-            [(point.x, point.y) for point in predictor(picture, face).parts()]
+            cv2.cvtColor(
+                dlib.get_face_chip(  # type: ignore
+                    picture, predictor(picture, face), size=SIZE, padding=PADDING
+                ),
+                cv2.COLOR_RGB2BGR,
+            )
             for face in detector(picture, 1)
         ]
 
-    return find
+    return cut

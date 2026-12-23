@@ -4,21 +4,20 @@ import cv2
 import numpy as np
 import pytest
 
-from login_picture.align import align_captures, default_output
+from login_picture.align import _face_cutter, align_captures, default_output
 from login_picture.gallery import default_path
 
 __all__ = [
     "FACE",
     "capture",
     "test_carries_on_past_a_bad_picture",
+    "test_no_faces_in_a_blank_picture",
     "test_output_is_outside_the_gallery",
     "test_skips_captures_that_are_already_aligned",
     "test_writes_one_aligned_picture_per_face",
 ]
 
-# 68 points of a face that is looking straight ahead
-FACE = [(100, 100)] * 36 + [(80, 90)] * 6 + [(120, 90)] * 6
-FACE += [(85, 130)] * 6 + [(115, 130)] * 14
+FACE = np.zeros((1024, 1024, 3), np.uint8)
 
 
 @pytest.fixture
@@ -32,7 +31,6 @@ def test_writes_one_aligned_picture_per_face(capture, tmp_path):
     output = tmp_path / "aligned"
     align_captures([capture], output, lambda path: [FACE, FACE])
     assert sorted(p.name for p in output.iterdir()) == ["me-0.jpg", "me-1.jpg"]
-    assert cv2.imread(str(output / "me-0.jpg")).shape == (1024, 1024, 3)
 
 
 def test_skips_captures_that_are_already_aligned(capture, tmp_path):
@@ -54,3 +52,7 @@ def test_carries_on_past_a_bad_picture(capture, tmp_path, capsys):
 
 def test_output_is_outside_the_gallery():
     assert not default_output().is_relative_to(default_path())
+
+
+def test_no_faces_in_a_blank_picture(capture):
+    assert _face_cutter()(capture) == []

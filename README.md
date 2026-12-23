@@ -95,12 +95,6 @@ The aligned copies are written to `~/Pictures/login-capture-aligned/`, or to the
 directory given with `--output`. Captures that are already aligned are skipped.
 Your captures are not changed.
 
-The alignment code in `src/login_picture/vendor/` comes from NVIDIA's
-[FFHQ dataset](https://github.com/NVlabs/ffhq-dataset), by way of
-[Face-Alignment](https://github.com/SajjadAemmi/Face-Alignment). It is licensed
-[CC BY-NC-SA 4.0](http://creativecommons.org/licenses/by-nc-sa/4.0/), for
-non-commercial use only.
-
 ##### Animated GIF with imagemagic
 
 The images were resized and converted to gray-scale with the `convert` command
