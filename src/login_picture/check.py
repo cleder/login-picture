@@ -1,5 +1,7 @@
 """Decide whether a frame is a match, and which encoding to save with it."""
 
+import functools
+import pathlib
 from typing import NamedTuple
 
 import cv2
@@ -11,6 +13,8 @@ from login_picture.pose import Box, face_angle
 __all__ = [
     "DETECTION_METHOD",
     "LIVE_DETECTION_SIDE",
+    "LIVE_MODEL",
+    "LIVE_SCORE",
     "TOLERANCE",
     "CheckResult",
     "check_enrolment",
@@ -23,9 +27,15 @@ DETECTION_METHOD = "cnn"
 # Largest distance between two encodings of the same face.
 # Lower is more strict. 0.6 is typical best performance.
 TOLERANCE = 0.4
-# Live frames are shrunk to this shorter side to find faces, a quarter of 720p.
-# Detection with the CNN takes seconds on the full picture.
-LIVE_DETECTION_SIDE = 180
+# Live frames are searched with YuNet, from the OpenCV model zoo, MIT, see the
+# licence next to it. The CNN takes seconds on a full frame.
+LIVE_MODEL = (
+    pathlib.Path(__file__).parent / "data" / "face_detection_yunet_2023mar.onnx"
+)
+# live frames are shrunk to this shorter side to find faces, half of 720p
+LIVE_DETECTION_SIDE = 360
+# how sure YuNet has to be that it found a face
+LIVE_SCORE = 0.8
 
 
 class CheckResult(NamedTuple):
@@ -86,19 +96,34 @@ def _encode_live(rgb: ndarray) -> tuple[list[Box], list[ndarray]]:
     return boxes, _describe(rgb, boxes)
 
 
+@functools.cache
+def _live_detector() -> cv2.FaceDetectorYN:
+    """Load YuNet once in every process that checks frames."""
+    # the size is set for each frame
+    return cv2.FaceDetectorYN.create(
+        str(LIVE_MODEL), "", (0, 0), score_threshold=LIVE_SCORE
+    )
+
+
 def _locate_in_smaller(rgb: ndarray) -> list[Box]:
     """Find faces in a shrunken copy and return them in the frame's coordinates."""
     height, width = rgb.shape[:2]
     scale = min(LIVE_DETECTION_SIDE / min(height, width), 1.0)
     small = cv2.resize(rgb, (round(width * scale), round(height * scale)))
+    detector = _live_detector()
+    detector.setInputSize((small.shape[1], small.shape[0]))
+    faces = detector.detect(cv2.cvtColor(small, cv2.COLOR_RGB2BGR))[1]
+    if faces is None:
+        return []
+    # each face is x, y, width, height, then landmarks and the score
     return [
         (
-            round(top / scale),
-            min(round(right / scale), width),
-            min(round(bottom / scale), height),
-            round(left / scale),
+            max(round(y / scale), 0),
+            min(round((x + w) / scale), width),
+            min(round((y + h) / scale), height),
+            max(round(x / scale), 0),
         )
-        for top, right, bottom, left in locate_faces(small)
+        for x, y, w, h in (face[:4].tolist() for face in faces)
     ]
 
 

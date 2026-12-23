@@ -109,6 +109,13 @@ camera is used instead.
 The face recognition will run in separate processes, to not slow down the main
 window.
 
+### Face detection
+
+Live frames are searched with
+[YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet),
+licensed under MIT. `encode` and `align` use the slower CNN detector of
+`face_recognition`.
+
 ### Background
 
 I used [howdy](https://github.com/boltgolt/howdy) to have a facial recognition
