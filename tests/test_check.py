@@ -10,15 +10,18 @@ __all__ = [
     "KNOWN",
     "OWNER",
     "STRANGER",
+    "Detector",
     "near_owner",
     "see",
-    "test_detection_size",
     "test_encode_detects_on_the_full_picture",
     "test_enrolment_accepts_exactly_one_face",
+    "test_live_boxes_stay_inside_the_frame",
+    "test_live_detection",
     "test_no_match_without_the_owner",
     "test_only_the_closest_face_is_returned",
     "test_owner_matches_whatever_the_order",
     "test_the_angle_is_that_of_the_matched_face",
+    "test_the_bundled_model_finds_nothing_in_a_blank_frame",
     "test_tolerance",
 ]
 
@@ -43,6 +46,11 @@ def see(monkeypatch):
             check.face_recognition,
             "face_locations",
             lambda rgb, model: [(number, 0, 0, 0) for number in range(len(encodings))],
+        )
+        monkeypatch.setattr(
+            check,
+            "_locate_in_smaller",
+            lambda rgb: [(number, 0, 0, 0) for number in range(len(encodings))],
         )
         # the angle of a face is the number of its place in the frame
         monkeypatch.setattr(check, "face_angle", lambda rgb, box: float(box[0]))
@@ -92,33 +100,57 @@ def test_enrolment_accepts_exactly_one_face(see, faces, matched):
     assert check.check_enrolment(FRAME).matched is matched
 
 
-@pytest.mark.parametrize(
-    ("shape", "searched"),
-    [((720, 1280), (180, 320)), ((480, 640), (180, 240)), ((120, 160), (120, 160))],
-    ids=["720p is quartered", "480p is shrunk less", "small is left alone"],
-)
-def test_detection_size(monkeypatch, shape, searched):
-    seen = {}
+class Detector:
+    """Stands in for YuNet and finds the given faces in whatever it is shown."""
 
-    def locate(rgb, model):
-        seen["searched"] = rgb.shape[:2]
-        height, width = rgb.shape[:2]
-        return [(0, width, height, 0)]
+    def __init__(self, *faces):
+        self.faces = np.array(faces, np.float32) if faces else None
+
+    def setInputSize(self, size):
+        self.size = size
+
+    def detect(self, picture):
+        height, width = picture.shape[:2]
+        assert self.size == (width, height)
+        self.searched = (height, width)
+        return 1, self.faces
+
+
+@pytest.mark.parametrize(
+    ("shape", "searched", "box"),
+    [
+        ((720, 1280), (360, 640), (40, 80, 120, 20)),
+        ((480, 640), (360, 480), (27, 53, 80, 13)),
+        ((240, 320), (240, 320), (20, 40, 60, 10)),
+    ],
+    ids=["720p is halved", "480p is shrunk less", "small is left alone"],
+)
+def test_live_detection(monkeypatch, shape, searched, box):
+    # x, y, width, height in the shrunken copy
+    detector = Detector((10, 20, 30, 40))
+    monkeypatch.setattr(check, "_live_detector", lambda: detector)
+    seen = {}
 
     def encode(rgb, boxes, model):
         seen["encoded"] = rgb.shape[:2]
         seen["boxes"] = boxes
         return [OWNER]
 
-    monkeypatch.setattr(check.face_recognition, "face_locations", locate)
     monkeypatch.setattr(check.face_recognition, "face_encodings", encode)
-    check.check_enrolment(np.zeros((*shape, 3), np.uint8))
-    height, width = shape
-    assert seen == {
-        "searched": searched,
-        "encoded": shape,
-        "boxes": [(0, width, height, 0)],
-    }
+    assert check.check_enrolment(np.zeros((*shape, 3), np.uint8)).matched
+    assert detector.searched == searched
+    assert seen == {"encoded": shape, "boxes": [box]}
+
+
+def test_live_boxes_stay_inside_the_frame(monkeypatch):
+    detector = Detector((-5, -5, 700, 400))
+    monkeypatch.setattr(check, "_live_detector", lambda: detector)
+    rgb = np.zeros((720, 1280, 3), np.uint8)
+    assert check._locate_in_smaller(rgb) == [(0, 1280, 720, 0)]
+
+
+def test_the_bundled_model_finds_nothing_in_a_blank_frame():
+    assert check._locate_in_smaller(np.zeros((720, 1280, 3), np.uint8)) == []
 
 
 def test_encode_detects_on_the_full_picture(monkeypatch):

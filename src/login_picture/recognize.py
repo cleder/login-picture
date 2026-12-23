@@ -6,6 +6,7 @@ from functools import partial
 from multiprocessing import cpu_count
 from multiprocessing.pool import Pool
 
+import cv2
 from numpy import ndarray
 
 from login_picture.camera import Camera
@@ -14,6 +15,7 @@ from login_picture.check import (
     CheckResult,
     check_enrolment,
     check_owner,
+    load_live_detector,
 )
 from login_picture.gallery import Gallery, default_path
 from login_picture.pose import is_facing
@@ -63,6 +65,11 @@ def recognize(camera: int = 0) -> None:
     check = choose_check(gallery.known_encodings(), gallery.capture_count())
     if check is None:
         sys.exit("Too few encodings. Run `login-picture encode` first.")
+    # in a worker this would only fail every check, and nothing would be saved
+    try:
+        load_live_detector()
+    except cv2.error as error:
+        sys.exit(f"Cannot load the face detection model: {error}")
     with Camera(camera) as device, Pool(processes=get_max_workers()) as pool:
         session = RecognitionSession(
             start_check=lambda frame: pool.apply_async(check, (frame,)),
