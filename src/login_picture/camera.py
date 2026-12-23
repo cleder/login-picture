@@ -77,6 +77,7 @@ class Camera:
         ``facing``, faces that look away are marked in the preview.
         """
         _create_window()
+        facing = _guarded(facing) if facing else None
         detector = _get_face_detector(self._min_face_size)
         frame_count = 0
         last_frame_at = time.monotonic()
@@ -192,6 +193,25 @@ def _get_face_detector(min_size: int) -> Callable[[ndarray], ndarray]:
         minNeighbors=3,
         minSize=(min_size, min_size),
     )
+
+
+def _guarded(
+    facing: Callable[[ndarray, Box], bool],
+) -> Callable[[ndarray, Box], bool]:
+    """Stop judging after a failure: the preview must not end the session."""
+    failed = False
+
+    def judge(frame: ndarray, box: Box) -> bool:
+        nonlocal failed
+        if not failed:
+            try:
+                return facing(frame, box)
+            except Exception:  # whatever dlib raises, the preview goes on
+                logger.exception("Cannot tell whether a face looks at the camera")
+                failed = True
+        return True
+
+    return judge
 
 
 def _mark_faces(

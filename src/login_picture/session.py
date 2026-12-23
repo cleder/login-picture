@@ -13,6 +13,7 @@ from login_picture.pose import MAX_ANGLE
 __all__ = [
     "AFTER_FIRST_MATCH",
     "CAPTURE_SPACING",
+    "DRAIN_TIMEOUT",
     "GIVE_UP_AFTER",
     "MAX_CAPTURES",
     "RecognitionSession",
@@ -23,6 +24,8 @@ MAX_CAPTURES = 4
 CAPTURE_SPACING = 1.0
 GIVE_UP_AFTER = 30.0
 AFTER_FIRST_MATCH = 5.0
+# how long closing waits for running checks while nothing has been saved
+DRAIN_TIMEOUT = 10.0
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +35,9 @@ class RunningCheck(Protocol):
 
     def ready(self) -> bool:
         """Whether the result is available."""
+
+    def wait(self, timeout: float) -> None:
+        """Block until the result is available, at most for ``timeout`` seconds."""
 
     def get(self) -> CheckResult:
         """Return the result of the check."""
@@ -86,11 +92,19 @@ class RecognitionSession:
         """End the session, saving the reserve if nothing else was saved."""
         if self.finished:
             return
+        if not self._captures:
+            self._wait_for_checks()
         self._collect()
         if not self._captures and self._reserve:
             result, frame = self._reserve
             self._save(frame, result.encoding)
         self.finished = True
+
+    def _wait_for_checks(self) -> None:
+        """Give running checks a chance, one of them may show the owner."""
+        until = self._clock() + DRAIN_TIMEOUT
+        for check, _ in self._pending:
+            check.wait(max(until - self._clock(), 0))
 
     def _can_check(self, now: float) -> bool:
         return now >= self._next_check_at and len(self._pending) < self._max_checks

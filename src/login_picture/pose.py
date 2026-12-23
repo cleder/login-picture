@@ -56,6 +56,9 @@ def _reframe(rgb: ndarray, box: Box) -> Box:
     """
     Find the face in the box again, always with the same detector.
 
+    Of the faces found around the box, the one that covers most of it is taken,
+    so that a neighbour is never measured instead.
+
     The preview, the check and align use different detectors, and the angle
     depends on how the face is framed. The box is kept if nothing is found.
     """
@@ -66,15 +69,24 @@ def _reframe(rgb: ndarray, box: Box) -> Box:
     scale = SEARCH_WIDTH / around.shape[1]
     size = (SEARCH_WIDTH, round(around.shape[0] * scale))
     found = _detector(cv2.resize(around, size), 0)
-    if not found:
-        return box
-    face = max(found, key=lambda rectangle: rectangle.area())
-    return (
-        y + int(face.top() / scale),
-        x + int(face.right() / scale),
-        y + int(face.bottom() / scale),
-        x + int(face.left() / scale),
-    )
+    candidates = [
+        (
+            y + int(face.top() / scale),
+            x + int(face.right() / scale),
+            y + int(face.bottom() / scale),
+            x + int(face.left() / scale),
+        )
+        for face in found
+    ]
+    best = max(candidates, key=lambda other: _overlap(box, other), default=box)
+    return best if _overlap(box, best) else box
+
+
+def _overlap(one: Box, other: Box) -> int:
+    """Area that two boxes have in common."""
+    height = min(one[2], other[2]) - max(one[0], other[0])
+    width = min(one[1], other[1]) - max(one[3], other[3])
+    return max(height, 0) * max(width, 0)
 
 
 def is_facing(frame: ndarray, box: Box) -> bool:

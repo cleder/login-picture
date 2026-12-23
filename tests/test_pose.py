@@ -8,9 +8,12 @@ from login_picture import pose
 __all__ = [
     "BOX",
     "FRAME",
+    "Rectangle",
     "see",
+    "test_a_larger_neighbour_is_not_measured",
     "test_a_tilted_head_still_faces_the_camera",
     "test_angle",
+    "test_the_box_is_kept_if_only_a_neighbour_is_found",
 ]
 
 FRAME = np.zeros((48, 64, 3), np.uint8)
@@ -55,3 +58,38 @@ def test_angle(see, turn, nod, facing):
 def test_a_tilted_head_still_faces_the_camera(see):
     see(0.02, 0.47, tilt=0.5)
     assert pose.face_angle(FRAME, BOX) == pytest.approx(0)
+
+
+class Rectangle:
+    def __init__(self, left, top, right, bottom):
+        self.edges = left, top, right, bottom
+
+    def left(self):
+        return self.edges[0]
+
+    def top(self):
+        return self.edges[1]
+
+    def right(self):
+        return self.edges[2]
+
+    def bottom(self):
+        return self.edges[3]
+
+
+def test_a_larger_neighbour_is_not_measured(monkeypatch):
+    """Positions are in the surroundings, which are scaled up by 200 / 160."""
+    own = Rectangle(40, 40, 140, 140)
+    neighbour = Rectangle(140, 0, 200, 200)
+    monkeypatch.setattr(pose, "_detector", lambda picture, upsample: [neighbour, own])
+    frame = np.zeros((300, 300, 3), np.uint8)
+    box = (100, 200, 200, 100)
+    assert pose._reframe(frame, box) == (102, 182, 182, 102)
+
+
+def test_the_box_is_kept_if_only_a_neighbour_is_found(monkeypatch):
+    neighbour = Rectangle(190, 0, 200, 20)
+    monkeypatch.setattr(pose, "_detector", lambda picture, upsample: [neighbour])
+    frame = np.zeros((300, 300, 3), np.uint8)
+    box = (100, 200, 200, 100)
+    assert pose._reframe(frame, box) == box

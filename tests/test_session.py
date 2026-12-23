@@ -18,7 +18,9 @@ __all__ = [
     "test_a_crashing_check_is_a_non_match",
     "test_captures_are_at_least_a_second_apart",
     "test_closes_five_seconds_after_first_match_without_a_face",
+    "test_closing_does_not_wait_once_something_is_saved",
     "test_closing_early_saves_the_reserve_once",
+    "test_closing_waits_for_a_facing_match_still_being_checked",
     "test_gives_up_after_thirty_seconds_and_saves_nothing",
     "test_late_non_match_does_not_keep_the_session_open",
     "test_limits_running_checks",
@@ -33,12 +35,18 @@ FRAME = np.zeros((2, 2, 3), np.uint8)
 
 
 class FakeCheck:
-    def __init__(self, matches=1, done=True, error=None, angle=0.0):
+    def __init__(self, matches=1, done=True, error=None, angle=0.0, slow=False):
         self.matches, self.done, self.error = matches, done, error
         self.angle = angle
+        self.slow, self.waited = slow, None
 
     def ready(self):
         return self.done
+
+    def wait(self, timeout):
+        self.waited = timeout
+        # a slow check finishes while it is waited for
+        self.done = self.done or self.slow
 
     def get(self):
         if self.error:
@@ -204,3 +212,21 @@ def test_closing_early_saves_the_reserve_once():
     h.session.close()
     assert h.finished()
     assert len(h.saved) == 1
+
+
+def test_closing_waits_for_a_facing_match_still_being_checked():
+    h = Harness(FakeCheck(angle=0.3), FakeCheck(done=False, slow=True))
+    h.step(frame=numbered(1))
+    h.step(1, numbered(2))
+    h.session.close()
+    assert saved_numbers(h) == [2]
+
+
+def test_closing_does_not_wait_once_something_is_saved():
+    running = FakeCheck(done=False)
+    h = Harness(FakeCheck(), running)
+    h.step()
+    h.step(1)
+    h.step()
+    h.session.close()
+    assert running.waited is None

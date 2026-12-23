@@ -32,7 +32,8 @@ to take a photo when you login.
 
 `recognize` saves pictures in which you face the camera. The box around your
 face turns orange when you look away. If you never face the camera, it saves the
-picture that looked away the least.
+picture that looked away the least. While it is still learning your face (fewer
+than 20 encodings) it saves pictures at any angle.
 
 Prefix them with `uv run`, for example `uv run login-picture recognize`. Use
 `--camera` to select another camera.
