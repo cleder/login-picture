@@ -1,0 +1,12 @@
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: monthly
+    # security updates only, no routine version updates
+    open-pull-requests-limit: 0
+    ignore:
+      # face_recognition_models imports pkg_resources, which newer versions drop
+      - dependency-name: setuptools
+        versions: ['>=81']
