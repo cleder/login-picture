@@ -95,9 +95,10 @@ The aligned copies are written to `~/Pictures/login-capture-aligned/`, or to the
 directory given with `--output`. Captures that are already aligned are skipped.
 Your captures are not changed.
 
-Use `--background blur` or `--background remove` to blur the background or to
-replace it with black. Those copies go to `login-capture-aligned-blur/` and
-`login-capture-aligned-remove/`. The person is found with the
+One output directory holds one kind of background. Use `--background blur` or
+`--background remove` to blur the background or to replace it with black. Those
+copies go to `login-capture-aligned-blur/` and `login-capture-aligned-remove/`.
+The person is found with the
 [PP-HumanSeg](https://github.com/opencv/opencv_zoo/tree/main/models/human_segmentation_pphumanseg)
 model, licensed under Apache 2.0.
 

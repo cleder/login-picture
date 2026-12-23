@@ -1,6 +1,7 @@
 """Normalize captures, so that the face is in the same place in every picture."""
 
 import pathlib
+import sys
 from collections.abc import Callable
 
 import cv2
@@ -35,13 +36,33 @@ def align(
     background: Background = Background.KEEP,
 ) -> None:
     """Write an aligned copy of every capture that does not have one yet."""
+    target = output or default_output(background)
+    _claim_output(target, background)
     gallery = Gallery(default_path(), DETECTION_METHOD)
     cut, change = _face_cutter(), background_changer(background)
     align_captures(
         gallery.captures(),
-        output or default_output(background),
+        target,
         lambda capture: [change(face) for face in cut(capture)],
     )
+
+
+def _claim_output(output: pathlib.Path, background: Background) -> None:
+    """
+    Record the treatment of the background, and refuse to mix two of them.
+
+    Pictures that exist are skipped, so a mix would leave the old ones in place.
+    """
+    record = output / ".background"
+    if record.exists():
+        used = record.read_text().strip()
+    else:
+        # pictures without a record were written with the background kept
+        used = Background.KEEP if any(output.glob("*.jpg")) else background
+    if used != background:
+        sys.exit(f"{output} holds pictures made with --background {used}.")
+    output.mkdir(parents=True, exist_ok=True)
+    record.write_text(f"{background}\n")
 
 
 def align_captures(

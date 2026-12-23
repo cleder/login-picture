@@ -1,8 +1,10 @@
 """Changing the background of a picture."""
 
+import cv2
 import numpy as np
 import pytest
 
+from login_picture import background
 from login_picture.background import Background, background_changer
 
 __all__ = [
@@ -12,7 +14,7 @@ __all__ = [
     "test_blur_smooths_only_the_background",
     "test_keep_changes_nothing",
     "test_remove_blackens_only_the_background",
-    "test_the_model_runs",
+    "test_the_model_sees_no_person_in_stripes",
 ]
 
 
@@ -42,7 +44,9 @@ def stand_in(monkeypatch):
 
 
 def test_keep_changes_nothing(picture):
-    assert background_changer(Background.KEEP)(picture) is picture
+    original = picture.copy()
+    changed = background_changer(Background.KEEP)(picture)
+    np.testing.assert_array_equal(changed, original)
 
 
 @pytest.mark.usefixtures("stand_in")
@@ -56,8 +60,13 @@ def test_remove_blackens_only_the_background(picture):
 def test_blur_smooths_only_the_background(picture):
     changed = background_changer(Background.BLUR)(picture)
     np.testing.assert_array_equal(changed[:, :180], picture[:, :180])
+    blurred = cv2.GaussianBlur(picture, (0, 0), background.BLUR_SIGMA)
+    np.testing.assert_array_equal(changed[:, 204:], blurred[:, 204:])
+    assert changed[:, 250:350].mean() > 0
     assert changed[:, 250:350].std() < picture[:, 250:350].std() / 4
 
 
-def test_the_model_runs(picture):
-    assert background_changer(Background.REMOVE)(picture).shape == picture.shape
+def test_the_model_sees_no_person_in_stripes(picture):
+    changed = background_changer(Background.REMOVE)(picture)
+    assert changed.shape == picture.shape
+    assert changed.mean() < picture.mean() / 2
