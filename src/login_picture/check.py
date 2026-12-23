@@ -20,6 +20,7 @@ __all__ = [
     "check_enrolment",
     "check_owner",
     "encode_faces",
+    "load_live_detector",
     "locate_faces",
 ]
 
@@ -96,13 +97,18 @@ def _encode_live(rgb: ndarray) -> tuple[list[Box], list[ndarray]]:
     return boxes, _describe(rgb, boxes)
 
 
-@functools.cache
-def _live_detector() -> cv2.FaceDetectorYN:
-    """Load YuNet once in every process that checks frames."""
+def load_live_detector() -> cv2.FaceDetectorYN:
+    """Load YuNet; raises ``cv2.error`` if its model is missing or damaged."""
     # the size is set for each frame
     return cv2.FaceDetectorYN.create(
         str(LIVE_MODEL), "", (0, 0), score_threshold=LIVE_SCORE
     )
+
+
+@functools.cache
+def _live_detector() -> cv2.FaceDetectorYN:
+    """Load YuNet once in every process that checks frames."""
+    return load_live_detector()
 
 
 def _locate_in_smaller(rgb: ndarray) -> list[Box]:

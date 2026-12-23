@@ -14,6 +14,7 @@ __all__ = [
     "always_match",
     "test_enrols_a_new_gallery",
     "test_exits_when_encodings_are_missing",
+    "test_exits_when_the_live_model_cannot_be_loaded",
     "test_never_enrols_when_there_are_already_many_captures",
     "test_recognizes_from_twenty_encodings",
     "test_saves_matches_and_releases_camera_and_workers",
@@ -70,6 +71,18 @@ def test_exits_when_encodings_are_missing(monkeypatch, tmp_path):
     monkeypatch.setattr(recognize, "default_path", lambda: tmp_path)
     with pytest.raises(SystemExit, match="encode"):
         recognize.recognize()
+
+
+def test_exits_when_the_live_model_cannot_be_loaded(monkeypatch, tmp_path):
+    cameras.clear()
+    model = tmp_path / "damaged.onnx"
+    model.write_bytes(b"not a model")
+    monkeypatch.setattr("login_picture.check.LIVE_MODEL", model)
+    monkeypatch.setattr(recognize, "default_path", lambda: tmp_path)
+    monkeypatch.setattr(recognize, "Camera", FakeCamera)
+    with pytest.raises(SystemExit, match="face detection model"):
+        recognize.recognize()
+    assert cameras == []
 
 
 def test_saves_matches_and_releases_camera_and_workers(monkeypatch, tmp_path):
