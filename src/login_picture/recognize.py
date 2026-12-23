@@ -4,19 +4,24 @@ import datetime
 import getpass
 import pathlib
 import pickle
+import sys
 import time
 from collections.abc import Callable
 from functools import partial
 from multiprocessing import cpu_count
-from multiprocessing.pool import AsyncResult, Pool
+from multiprocessing.pool import Pool
 
 import cv2
 import face_recognition
-import numpy as np
 from numpy import ndarray
 
+from login_picture.session import RecognitionSession
+
 __all__ = [
+    "CAMERA_TIMEOUT",
     "DETECTION_METHOD",
+    "QUIT_KEYS",
+    "WARM_UP_FRAMES",
     "capture_and_display",
     "create_window",
     "detect_face",
@@ -28,11 +33,14 @@ __all__ = [
     "load_encodings",
     "recognize",
     "recognize_face",
-    "run_recognition",
     "save_image_and_encoding",
+    "watch_camera",
 ]
 
 DETECTION_METHOD = "cnn"
+WARM_UP_FRAMES = 10
+CAMERA_TIMEOUT = 3.0
+QUIT_KEYS = (27, ord("q"))  # Esc or q
 
 
 def get_image_path() -> pathlib.Path:
@@ -152,7 +160,7 @@ def detect_face(
 def recognize_face(
     data: tuple[ndarray, ...],
     frame: ndarray,
-) -> tuple[int, list[ndarray], ndarray]:
+) -> tuple[int, list[ndarray]]:
     """
     Recognize a face in an image.
 
@@ -172,7 +180,7 @@ def recognize_face(
             face_encoding_to_check=encoding,
             tolerance=0.4,
         )
-    return len([m for m in matches if m]), encodings, frame
+    return len([m for m in matches if m]), encodings
 
 
 def get_max_workers() -> int:
@@ -183,33 +191,6 @@ def get_max_workers() -> int:
     The upper limit is 32 workers.
     """
     return min(max((cpu_count() // 2) - 1, 1), 32)
-
-
-def run_recognition(
-    pool: Pool,
-    futures: list[AsyncResult],
-    known_encodings: tuple[ndarray, ...],
-    frame: ndarray,
-    check_faces: bool,
-) -> tuple[int, list[ndarray], ndarray]:
-    """Run face recognition in a separate process."""
-    if len(futures) < get_max_workers() + 1 and check_faces:
-        # Start a new recognition task
-        futures.append(pool.apply_async(recognize_face, (known_encodings, frame)))
-    return _first_match(futures) or (0, [], frame)
-
-
-def _first_match(
-    futures: list[AsyncResult],
-) -> tuple[int, list[ndarray], ndarray] | None:
-    """Drop finished tasks until one of them reports a match."""
-    for result in [task for task in futures if task.ready()]:
-        futures.remove(result)
-        matches, encodings, origin_frame = result.get()
-        if matches:
-            print(f"Found {matches} matches")
-            return matches, encodings, origin_frame
-    return None
 
 
 def save_image_and_encoding(frame: ndarray, encodings: list[ndarray]) -> None:
@@ -226,66 +207,67 @@ def capture_and_display(
     vid: cv2.VideoCapture,
     window_name: str,
     detector: Callable[[ndarray], ndarray],
-    frame_count: int,
-) -> tuple[bool, int, ndarray]:
-    """Capture a frame from the camera and display it."""
-    # Capture the video frame by frame
+    skip: bool,
+) -> tuple[bool, ndarray | None]:
+    """
+    Capture a frame from the camera and display it.
+
+    Return whether the camera delivered a frame, and that frame if it shows a
+    face that is worth checking.
+    """
     ret, frame = vid.read()
     if not ret:
         time.sleep(0.1)
-        return False, frame_count, np.empty(0)
-    frame_count += 1
+        return False, None
     frame.flags.writeable = False
     # Flip the frame so that it is the mirror view
-    flipped = cv2.flip(frame, 1)
-    # detect faces in the flipped frame
-    skip = False
-    if frame_count < 10:
-        # Skip the first 10 frames to allow the camera to adjust
-        skip = True
-    detected, flipped = detect_face(flipped, detector, skip)
-    # Display the resulting frame
+    detected, flipped = detect_face(cv2.flip(frame, 1), detector, skip)
     cv2.imshow(window_name, flipped)
-    cv2.waitKey(30)
-    return detected and not skip, frame_count, frame
+    return True, frame if detected and not skip else None
+
+
+def watch_camera(
+    vid: cv2.VideoCapture,
+    window_name: str,
+    detector: Callable[[ndarray], ndarray],
+    session: RecognitionSession,
+) -> None:
+    """Feed camera frames to the session until it finishes or the user quits."""
+    frame_count = 0
+    last_frame_at = time.monotonic()
+    while not session.finished:
+        # the first frames are skipped to allow the camera to adjust
+        delivered, face = capture_and_display(
+            vid, window_name, detector, skip=frame_count < WARM_UP_FRAMES
+        )
+        if delivered:
+            frame_count += 1
+            last_frame_at = time.monotonic()
+        elif time.monotonic() - last_frame_at >= CAMERA_TIMEOUT:
+            sys.exit("The camera stopped delivering frames.")
+        session.advance(face)
+        if cv2.waitKey(30) & 0xFF in QUIT_KEYS:
+            return
 
 
 def recognize(camera: int = 0) -> None:
-    """Capture frames until a known face is recognized."""
+    """Save pictures of your face once it is recognized."""
     data = load_encodings(get_image_path())
+    if not data:
+        sys.exit("No encodings found. Run `login-picture capture` and `encode` first.")
     vid, min_size = get_camera_capture(camera=camera)
-    window_name = create_window()
-    face_detector = get_face_detector(min_size)
-    frame_count = 0
-    futures: list[AsyncResult] = []
-    face_recognized = False
-    with Pool(processes=get_max_workers()) as pool:
-        while vid.isOpened():
-            cv2.waitKey(10)
-            detected, frame_count, frame = capture_and_display(
-                vid=vid,
-                window_name=window_name,
-                detector=face_detector,
-                frame_count=frame_count,
+    if not vid.isOpened():
+        sys.exit(f"Camera {camera} could not be opened.")
+    try:
+        with Pool(processes=get_max_workers()) as pool:
+            session = RecognitionSession(
+                start_check=lambda frame: pool.apply_async(
+                    recognize_face, (data, frame)
+                ),
+                save=save_image_and_encoding,
+                max_checks=get_max_workers() + 1,
             )
-            if not detected:
-                continue
-            matches, encodings, origin_frame = run_recognition(
-                pool=pool,
-                futures=futures,
-                known_encodings=data,
-                frame=frame,
-                check_faces=not face_recognized,
-            )
-            if not matches:
-                continue
-            face_recognized = True
-            cv2.imshow(window_name, origin_frame)
-            # save the image once a face was recognized.
-            save_image_and_encoding(origin_frame, encodings)
-            if futures:
-                continue
-            # release the camera, this will stop the video capture and end the loop
-            vid.release()
-
-    cv2.destroyAllWindows()
+            watch_camera(vid, create_window(), get_face_detector(min_size), session)
+    finally:
+        vid.release()
+        cv2.destroyAllWindows()

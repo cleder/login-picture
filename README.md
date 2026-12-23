@@ -63,9 +63,11 @@ performs. It will save the recognized image along with the embedding once your
 face was recognized. You may want to fine tune the `tolerance` parameter in
 `src/login_picture/recognize.py`.
 
-Run `recognize-login.sh` on startup, the window will close once your face has
-been recognized. The picture will be stored with its encoding in
-`~/Pictures/login-capture/` and will be used for future recognitions.
+Run `recognize-login.sh` on startup. It saves up to four pictures with their
+encodings, at least one second apart, into `~/Pictures/login-capture/`, to be
+used for future recognitions. The window closes after the fourth picture, five
+seconds after the first match, or after 30 seconds without a match. Press `Esc`
+or `q` to close it earlier.
 
 The face recognition will run in separate processes, to not slow down the main
 window.
