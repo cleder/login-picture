@@ -12,6 +12,8 @@ __all__ = [
     "STRANGER",
     "near_owner",
     "see",
+    "test_detection_size",
+    "test_encode_detects_on_the_full_picture",
     "test_enrolment_accepts_exactly_one_face",
     "test_no_match_without_the_owner",
     "test_only_the_closest_face_is_returned",
@@ -88,3 +90,47 @@ def test_no_match_without_the_owner(see, faces):
 def test_enrolment_accepts_exactly_one_face(see, faces, matched):
     see(*[STRANGER] * faces)
     assert check.check_enrolment(FRAME).matched is matched
+
+
+@pytest.mark.parametrize(
+    ("shape", "searched"),
+    [((720, 1280), (180, 320)), ((480, 640), (180, 240)), ((120, 160), (120, 160))],
+    ids=["720p is quartered", "480p is shrunk less", "small is left alone"],
+)
+def test_detection_size(monkeypatch, shape, searched):
+    seen = {}
+
+    def locate(rgb, model):
+        seen["searched"] = rgb.shape[:2]
+        height, width = rgb.shape[:2]
+        return [(0, width, height, 0)]
+
+    def encode(rgb, boxes, model):
+        seen["encoded"] = rgb.shape[:2]
+        seen["boxes"] = boxes
+        return [OWNER]
+
+    monkeypatch.setattr(check.face_recognition, "face_locations", locate)
+    monkeypatch.setattr(check.face_recognition, "face_encodings", encode)
+    check.check_enrolment(np.zeros((*shape, 3), np.uint8))
+    height, width = shape
+    assert seen == {
+        "searched": searched,
+        "encoded": shape,
+        "boxes": [(0, width, height, 0)],
+    }
+
+
+def test_encode_detects_on_the_full_picture(monkeypatch):
+    searched = []
+
+    def locate(rgb, model):
+        searched.append(rgb.shape[:2])
+        return []
+
+    monkeypatch.setattr(check.face_recognition, "face_locations", locate)
+    monkeypatch.setattr(
+        check.face_recognition, "face_encodings", lambda rgb, boxes, model: []
+    )
+    check.encode_faces(np.zeros((720, 1280, 3), np.uint8))
+    assert searched == [(720, 1280)]
