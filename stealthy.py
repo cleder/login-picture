@@ -1,10 +1,13 @@
 """Capture an Image from webcam without use interaction."""
+
 # flake8: noqa
 import datetime
 import getpass
 import pathlib
 
 import cv2
+
+__all__ = ["filename"]
 
 
 def filename():

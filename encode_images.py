@@ -1,10 +1,13 @@
 """Compute the face encodings for images."""
+
 # flake8: noqa
 import pathlib
 import pickle
 
 import cv2
 import face_recognition
+
+__all__ = ["DETECTION_METHOD"]
 
 DETECTION_METHOD = "cnn"
 

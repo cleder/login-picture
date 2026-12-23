@@ -1,21 +1,38 @@
+#!/usr/bin/env python3
 """Recognize my face."""
+
 import datetime
 import getpass
 import pathlib
-import pickle  # noqa: S403
+import pickle
 import time
+from collections.abc import Callable
 from functools import partial
 from multiprocessing import cpu_count
-from multiprocessing.pool import AsyncResult
-from multiprocessing.pool import Pool
-from typing import Callable
-from typing import List
-from typing import Tuple
+from multiprocessing.pool import AsyncResult, Pool
 
 import cv2
 import face_recognition
+import numpy as np
 import typer
 from numpy import ndarray
+
+__all__ = [
+    "DETECTION_METHOD",
+    "capture_and_display",
+    "create_window",
+    "detect_face",
+    "get_camera_capture",
+    "get_face_detector",
+    "get_filename",
+    "get_image_path",
+    "get_max_workers",
+    "load_encodings",
+    "main",
+    "recognize_face",
+    "run_recognition",
+    "save_image_and_encoding",
+]
 
 DETECTION_METHOD = "cnn"
 
@@ -29,12 +46,16 @@ def get_image_path() -> pathlib.Path:
     return pathlib.Path.home() / "Pictures" / "login-capture"
 
 
-def load_encodings(path: pathlib.Path) -> Tuple[ndarray, ...]:
+def load_encodings(path: pathlib.Path) -> tuple[ndarray, ...]:
     """Load pickle files containing face encodings."""
     encodings = []
     for encoding in path.glob(f"*.jpg.{DETECTION_METHOD}-encoded.pickle"):
         with open(encoding, "rb") as f:
-            encodings.append(pickle.load(f))  # noqa: S301
+            try:
+                encodings.append(pickle.load(f))
+            except EOFError as e:
+                print(f"Error loading {encoding}: {e}")
+                continue
     return tuple(encodings)
 
 
@@ -45,7 +66,7 @@ def get_filename() -> str:
     The file will be stored in the home directory `~/Pictures/login-capture/`.
     """
     username = getpass.getuser()
-    now = datetime.datetime.now().strftime("%Y-%m-%d-%H-%M")
+    now = datetime.datetime.now().strftime("%Y-%m-%d-%H-%M-%S-%f")
     path = get_image_path()
     path.mkdir(parents=True, exist_ok=True)
     return str(path / f"{username}-{now}.jpg")
@@ -63,7 +84,7 @@ def create_window() -> str:
 def get_camera_capture(
     camera: int = 0,
     ratio: float = 3,
-) -> Tuple[cv2.VideoCapture, int]:
+) -> tuple[cv2.VideoCapture, int]:
     """Define a video capture object."""
     vid = cv2.VideoCapture(camera)
     # set the resolution to the maximum value
@@ -94,7 +115,7 @@ def detect_face(
     flipped: ndarray,
     detector: Callable[[ndarray], ndarray],
     skip: bool = False,
-) -> Tuple[bool, ndarray]:
+) -> tuple[bool, ndarray]:
     """Detect faces in an image and draw a bounding box around them."""
     gray = cv2.cvtColor(flipped, cv2.COLOR_BGR2GRAY)
     detected = False
@@ -131,9 +152,9 @@ def detect_face(
 
 
 def recognize_face(
-    data: Tuple[ndarray, ...],
+    data: tuple[ndarray, ...],
     frame: ndarray,
-) -> Tuple[int, List[ndarray], ndarray]:
+) -> tuple[int, list[ndarray], ndarray]:
     """
     Recognize a face in an image.
 
@@ -168,12 +189,13 @@ def get_max_workers() -> int:
 
 def run_recognition(
     pool: Pool,
-    futures: List[AsyncResult],
-    known_encodings: Tuple[ndarray, ...],
+    futures: list[AsyncResult],
+    known_encodings: tuple[ndarray, ...],
     frame: ndarray,
-) -> Tuple[int, List[ndarray], ndarray]:
+    check_faces: bool,
+) -> tuple[int, list[ndarray], ndarray]:
     """Run face recognition in a separate process."""
-    if len(futures) < get_max_workers() + 1:
+    if len(futures) < get_max_workers() + 1 and check_faces:
         # Start a new recognition task
         futures.append(pool.apply_async(recognize_face, (known_encodings, frame)))
     # Check if any of the tasks are done
@@ -187,7 +209,7 @@ def run_recognition(
     return 0, [], frame
 
 
-def save_image_and_encoding(frame: ndarray, encodings: List[ndarray]) -> None:
+def save_image_and_encoding(frame: ndarray, encodings: list[ndarray]) -> None:
     """Save an image and its encoding to disk."""
     filename = get_filename()
     cv2.imwrite(filename, frame, [cv2.IMWRITE_JPEG_QUALITY, 100])
@@ -202,13 +224,13 @@ def capture_and_display(
     window_name: str,
     detector: Callable[[ndarray], ndarray],
     frame_count: int,
-) -> Tuple[bool, int, ndarray]:
+) -> tuple[bool, int, ndarray]:
     """Capture a frame from the camera and display it."""
     # Capture the video frame by frame
     ret, frame = vid.read()
     if not ret:
         time.sleep(0.1)
-        return False, frame_count, []
+        return False, frame_count, np.empty(0)
     frame_count += 1
     frame.flags.writeable = False
     # Flip the frame so that it is the mirror view
@@ -232,9 +254,11 @@ def main(camera: int = 0) -> None:
     window_name = create_window()
     face_detector = get_face_detector(min_size)
     frame_count = 0
-    futures: List[AsyncResult] = []
+    futures: list[AsyncResult] = []
+    face_recognized = False
     with Pool(processes=get_max_workers()) as pool:
         while vid.isOpened():
+            cv2.waitKey(10)
             detected, frame_count, frame = capture_and_display(
                 vid=vid,
                 window_name=window_name,
@@ -248,11 +272,16 @@ def main(camera: int = 0) -> None:
                 futures=futures,
                 known_encodings=data,
                 frame=frame,
+                check_faces=not face_recognized,
             )
             if not matches:
                 continue
+            face_recognized = True
+            cv2.imshow(window_name, origin_frame)
             # save the image once a face was recognized.
             save_image_and_encoding(origin_frame, encodings)
+            if futures:
+                continue
             # release the camera, this will stop the video capture and end the loop
             vid.release()
 
