@@ -17,6 +17,27 @@ You can run it as a
 [startup script](https://www.howtogeek.com/686952/how-to-manage-startup-programs-on-ubuntu-linux/)
 to take your photo whenever you login.
 
+### macOS
+
+This is untested on a Mac.
+
+You need macOS 15 or newer for the prebuilt OpenCV. `dlib` is built from
+source, so install the build tools first:
+
+```sh
+xcode-select --install
+brew install cmake
+```
+
+Execute `./install.sh`. This will run `uv sync` and create
+`recognize-login.command` in your home directory. Run it once by hand and allow
+Terminal to use the camera. Then add it under **System Settings → General →
+Login Items & Extensions → Open at Login**. A Terminal window opens with it at
+each login.
+
+If it picks the wrong camera, such as an iPhone, add `--camera=1` to the command
+in the script.
+
 ### Windows
 
 Run `install.cmd`, then create a shortcut to `takepicture.cmd` on your Desktop.
@@ -97,11 +118,11 @@ Test it with `uv run login-picture recognize` and see how it performs. You may
 want to fine tune the `tolerance` parameter in
 `src/login_picture/check.py`.
 
-Run `recognize-login.sh` on startup. It saves up to four pictures with their
-encodings, at least one second apart, into `~/Pictures/login-capture/`, to be
-used for future recognitions. The window closes after the fourth picture, five
-seconds after the first one, or after 30 seconds without one. Press `Esc` or `q`
-to close it earlier.
+Run `recognize-login.sh` (`recognize-login.command` on macOS) on startup. It
+saves up to four pictures with their encodings, at least one second apart, into
+`~/Pictures/login-capture/`, to be used for future recognitions. The window
+closes after the fourth picture, five seconds after the first one, or after 30
+seconds without one. Press `Esc` or `q` to close it earlier.
 
 If the camera given with `--camera` is not responding, the nearest other colour
 camera is used instead.
