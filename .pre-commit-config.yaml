@@ -89,13 +89,13 @@ repos:
       - id: typos
         description: Source code spell checker, binary install
   - repo: https://github.com/kucherenko/jscpd
-    rev: v5.4.3
+    rev: v5.5.0
     hooks:
       - id: jscpd
         exclude: ^src/login_picture/data/
         description: Check for duplicated code
   - repo: https://github.com/owenlamont/ryl-pre-commit
-    rev: v0.30.0
+    rev: v0.31.0
     hooks:
       - id: ryl-check
         description: Lint YAML files with the ryl CLI
@@ -104,7 +104,7 @@ repos:
       - id: ryl-format
         description: Format YAML files with the ryl CLI
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: v0.17.8
     hooks:
       - id: ruff-check
         description: Run 'ruff check' for extremely fast Python linting
@@ -123,12 +123,12 @@ repos:
       - id: blacken-docs
         description: Run `black` on python code blocks in documentation files
   - repo: https://github.com/facebook/pyrefly-pre-commit
-    rev: 1.5.1
+    rev: 1.5.3
     hooks:
       - id: pyrefly-check
         description: Run `pyrefly check` for Python type checking.
   - repo: https://github.com/astral-sh/ty-pre-commit
-    rev: v1.0.0
+    rev: v1.5.0
     hooks:
       - id: ty
         description: Run 'ty' for extremely fast Python type checking
@@ -138,7 +138,7 @@ repos:
       - id: complexipy
         description: Run 'complexipy' for extremely fast calculation of cognitive complexity of Python files
   - repo: https://github.com/astral-sh/uv-pre-commit
-    rev: 0.13.12
+    rev: 0.14.0
     hooks:
       - id: uv-lock
         description: Automatically run 'uv lock' on your project dependencies
@@ -161,7 +161,7 @@ repos:
         pass_filenames: false
         description: deptry is a command line tool to check for issues with dependencies in a Python project, such as unused or missing dependencies.
   - repo: https://github.com/shelkesays/safelint
-    rev: v2.19.0rc1
+    rev: v2.19.0
     hooks:
       - id: safelint
         description: 'Checks source files against safety-critical coding rules inspired by Gerard J. Holzmann''s Power of Ten (NASA/JPL). Catches oversized functions, deep nesting, bare excepts, global mutation, unbounded loops, and more. Every supported language ships as an opt-in extra in v2.0.0+ - pick the matching one via ``additional_dependencies`` in your ``.pre-commit-config.yaml``: ``[''safelint[python]'']``, ``[''safelint[javascript]'']``, ``[''safelint[typescript]'']``, ``[''safelint[java]'']``, ``[''safelint[rust]'']``, ``[''safelint[go]'']``, ``[''safelint[php]'']``, ``[''safelint[c]'']``, ``[''safelint[cpp]'']``, or ``[''safelint[all]'']``. Without an extra, the hook installs only the engine and exits with a clear install hint on first run.
@@ -187,12 +187,12 @@ repos:
       - id: matchify-check
         description: Check if if-else statements can be converted to match-case statements in Python 3.10+
   - repo: https://github.com/officefloor/ImpactGate
-    rev: v0.4.1
+    rev: v0.4.2
     hooks:
       - id: impact-gate
         description: ImpactGate is a tool for analyzing the impact of code changes in your project.
   - repo: https://github.com/zubanls/zuban-pre-commit
-    rev: v0.11.1
+    rev: v0.11.2
     hooks:
       - id: zuban
         description: Zuban is a tool for static analysis and type checking in Python projects.
@@ -213,7 +213,7 @@ repos:
           - --strip
           - safe
   - repo: https://github.com/rvben/rumdl-pre-commit
-    rev: v0.3.10
+    rev: v0.4.4
     hooks:
       - id: rumdl-fmt
         description: Format Markdown files in place. Always exits 0; relies on pre-commit file-change detection.
@@ -225,7 +225,7 @@ repos:
       - id: bashate
         description: This hook runs bashate for linting shell scripts
   - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.11.0.1-1
+    rev: v0.12.0.1
     hooks:
       - id: shellcheck
         description: Test shell scripts with shellcheck
